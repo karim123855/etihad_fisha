@@ -14,6 +14,14 @@
           app_settings: {
             ...DEFAULT_APP_DATA.app_settings,
             ...(parsed.app_settings || {}),
+            initiative_name: DEFAULT_APP_DATA.app_settings.initiative_name,
+            logo_url: DEFAULT_APP_DATA.app_settings.logo_url,
+            about_us_text: DEFAULT_APP_DATA.app_settings.about_us_text,
+            vodafone_cash_number: DEFAULT_APP_DATA.app_settings.vodafone_cash_number,
+            instapay_handle: DEFAULT_APP_DATA.app_settings.instapay_handle,
+            contact_phone: DEFAULT_APP_DATA.app_settings.contact_phone,
+            whatsapp_number: DEFAULT_APP_DATA.app_settings.whatsapp_number,
+            facebook_url: DEFAULT_APP_DATA.app_settings.facebook_url,
           },
         };
       }
