@@ -866,7 +866,7 @@
 
   async function loadCsvData() {
     // 1. Blood donors CSV
-    const bloodText = await fetchCsvText(["data/blood_donors.csv", "blood_donors.csv"]);
+    const bloodText = await fetchCsvText(["data/blood_donors.csv"]);
     if (bloodText) {
       const rows = parseCSV(bloodText);
       if (rows.length > 1) {

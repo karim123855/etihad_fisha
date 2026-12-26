@@ -2,7 +2,7 @@
 const DEFAULT_APP_DATA = {
   app_settings: {
     initiative_name: "مبادرة فيشا بنا",
-    logo_url: "logo.png",
+    logo_url: "assets/logo.png",
     about_us_text:
       "مبادرة شبابية تطوعية تهدف إلى خدمة أهالي قرية فيشا بنا وتيسير الوصول للخدمات الطبية والطارئة والدينية والمجتمعية في مكان واحد، بروح التكافل والتعاون.",
     vodafone_cash_number: "01012345678",
