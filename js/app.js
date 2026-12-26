@@ -1050,7 +1050,7 @@
         sb.from("fares").select("*"),
         sb.from("in_kind_donations").select("*").order("created_at", { ascending: false }),
         sb.from("site_announcements").select("*").limit(1).maybeSingle(),
-        sb.from("ambulance_status").select("*").eq("id", 1).maybeSingle(),
+        sb.from("ambulance_status").select("*").order("id", { ascending: true }).limit(1).maybeSingle(),
       ]);
 
       if (!faresRes.error && Array.isArray(faresRes.data)) {
@@ -1082,15 +1082,20 @@
       }
 
       if (!ambRes.error && ambRes.data) {
+        const rawAvail = ambRes.data.is_available;
         ambulanceStatus = {
           id: ambRes.data.id ?? 1,
-          is_available: Boolean(ambRes.data.is_available),
+          is_available: rawAvail === true || rawAvail === "true",
           note: ambRes.data.note || "",
         };
         renderAmbulance();
         if (currentUserRole === "admin") renderAdminAmbulance();
-      } else if (ambRes.error) {
-        console.warn("ambulance_status load error:", ambRes.error.message);
+      } else {
+        if (ambRes.error) {
+          console.warn("ambulance_status load error:", ambRes.error.message);
+        } else {
+          console.warn("ambulance_status: no row found in table");
+        }
       }
     } catch (err) {
       console.warn("Supabase fetch failed:", err);
@@ -1441,16 +1446,30 @@
         note: document.getElementById("adminAmbulanceNote").value.trim() || null,
       };
 
-      const { error } = await sb
+      const targetId = ambulanceStatus.id ?? 1;
+      const { data: updatedRows, error } = await sb
         .from("ambulance_status")
         .update(payload)
-        .eq("id", 1);
+        .eq("id", targetId)
+        .select();
 
       if (error) {
         showToast("تعذر تحديث حالة الإسعاف: " + error.message, "error");
         return;
       }
 
+      if (!updatedRows || updatedRows.length === 0) {
+        const { error: upsertErr } = await sb
+          .from("ambulance_status")
+          .upsert({ id: targetId, ...payload });
+        if (upsertErr) {
+          showToast("تعذر حفظ حالة الإسعاف: " + upsertErr.message, "error");
+          return;
+        }
+      }
+
+      ambulanceStatus = { id: targetId, ...payload };
+      renderAmbulance();
       showToast("تم تحديث حالة الإسعاف بنجاح", "success");
       await loadSupabaseTables();
     });
