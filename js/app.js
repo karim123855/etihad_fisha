@@ -164,7 +164,9 @@
     document.getElementById("aboutLogoFallback").textContent = firstChar;
 
     const resolvedLogo =
-      !logo_url || logo_url === "logo.png" ? "assets/logo.png" : logo_url;
+      !logo_url || logo_url === "logo.png" || logo_url === "assets/logo.png"
+        ? "./assets/logo.png"
+        : logo_url;
 
     if (resolvedLogo) {
       ["headerLogoImg", "aboutLogoImg"].forEach((id) => {
@@ -224,24 +226,49 @@
     `;
   }
 
-  // ==================== CLOCK, DATES & PRAYER TIMES ====================
+  // ==================== CLOCK, DATES & PRAYER TIMES (Africa/Cairo) ====================
+  function getCairoTimeParts(date = new Date()) {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: "Africa/Cairo",
+      hour12: false,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    }).formatToParts(date);
+
+    const map = {};
+    for (const p of parts) {
+      if (p.type !== "literal") map[p.type] = p.value;
+    }
+    const h24 = Number(map.hour) % 24;
+    const m = Number(map.minute);
+    const s = Number(map.second);
+    const dateKey = `${map.year}-${map.month}-${map.day}`;
+    return { h24, m, s, dateKey };
+  }
+
   function updateClockAndPrayers() {
     const now = new Date();
-    const h24 = now.getHours();
+    const { h24, m: nowMin, s: nowSecPart, dateKey: cairoDateKey } = getCairoTimeParts(now);
     const h12 = h24 % 12 || 12;
-    const clockMins = String(now.getMinutes()).padStart(2, "0");
-    const clockSecs = String(now.getSeconds()).padStart(2, "0");
+    const clockMins = String(nowMin).padStart(2, "0");
+    const clockSecs = String(nowSecPart).padStart(2, "0");
     const period = h24 >= 12 ? "م" : "ص";
     const timeStr = `${h12}:${clockMins}:${clockSecs} ${period}`;
     document.getElementById("liveClock").textContent = timeStr;
 
     try {
       const hijri = new Intl.DateTimeFormat("ar-EG-u-ca-islamic", {
+        timeZone: "Africa/Cairo",
         day: "numeric",
         month: "long",
         year: "numeric",
       }).format(now);
       const gregorian = new Intl.DateTimeFormat("ar-EG", {
+        timeZone: "Africa/Cairo",
         weekday: "long",
         day: "numeric",
         month: "long",
@@ -249,11 +276,13 @@
       document.getElementById("hijriDate").textContent = hijri;
       document.getElementById("gregorianDate").textContent = gregorian;
     } catch {
-      document.getElementById("gregorianDate").textContent = now.toLocaleDateString("ar-EG");
+      document.getElementById("gregorianDate").textContent = now.toLocaleDateString("ar-EG", {
+        timeZone: "Africa/Cairo",
+      });
     }
 
     const prayers = getAdjustedPrayers();
-    const nowSec = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+    const nowSec = h24 * 3600 + nowMin * 60 + nowSecPart;
 
     let nextPrayer = null;
     let minDiff = Infinity;
@@ -268,13 +297,13 @@
         nextPrayer = p;
       }
 
-      // Trigger local notification exactly when prayer time enters
+      // Trigger local notification exactly when prayer time enters (Cairo time)
       if (
         pSec === nowSec &&
         state.app_settings.prayer_notif_enabled[p.key] &&
-        lastNotifiedPrayerKey !== `${p.key}-${now.toDateString()}`
+        lastNotifiedPrayerKey !== `${p.key}-${cairoDateKey}`
       ) {
-        lastNotifiedPrayerKey = `${p.key}-${now.toDateString()}`;
+        lastNotifiedPrayerKey = `${p.key}-${cairoDateKey}`;
         triggerLocalNotification(`حان الآن موعد صلاة ${p.name}`, "تقبل الله طاعتكم — قرية فيشا بنا");
 
         if (state.app_settings.post_prayer_adhkar_notif && p.key !== "sunrise") {
@@ -886,7 +915,7 @@
 
   async function loadCsvData() {
     // 1. Blood donors CSV
-    const bloodText = await fetchCsvText(["data/blood_donors.csv"]);
+    const bloodText = await fetchCsvText(["./data/blood_donors.csv"]);
     if (bloodText) {
       const rows = parseCSV(bloodText);
       if (rows.length > 1) {
@@ -911,7 +940,7 @@
     }
 
     // 2. Workers CSV
-    const workersText = await fetchCsvText(["data/workers.csv"]);
+    const workersText = await fetchCsvText(["./data/workers.csv"]);
     if (workersText) {
       const rows = parseCSV(workersText);
       if (rows.length > 1) {
@@ -936,7 +965,7 @@
     }
 
     // 3. Pharmacies CSV
-    const pharmaciesText = await fetchCsvText(["data/pharmacies.csv"]);
+    const pharmaciesText = await fetchCsvText(["./data/pharmacies.csv"]);
     if (pharmaciesText) {
       const rows = parseCSV(pharmaciesText);
       if (rows.length > 1) {

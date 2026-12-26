@@ -1,15 +1,14 @@
 // Default seed data for Fisha Bana Village App (MVP)
 const DEFAULT_APP_DATA = {
   app_settings: {
-    initiative_name: "مبادرة فيشا بنا",
-    logo_url: "assets/logo.png",
-    about_us_text:
-      "مبادرة شبابية تطوعية تهدف إلى خدمة أهالي قرية فيشا بنا وتيسير الوصول للخدمات الطبية والطارئة والدينية والمجتمعية في مكان واحد، بروح التكافل والتعاون.",
-    vodafone_cash_number: "01012345678",
-    instapay_handle: "fishabana@instapay",
-    contact_phone: "01012345678",
-    whatsapp_number: "201012345678",
-    facebook_url: "https://facebook.com",
+    initiative_name: "اتحاد شباب فيشا بنا; مبادرة فاعل خير",
+    logo_url: "./assets/logo.png",
+    about_us_text: "مبادرة فاعل خير بدأت كجهد تطوعي بسيط يهدف لدعم الأهالي والوصول لقرية نموذجية وتكون حلقة وصل بين الأهل المغتربين، ثم تطورت لتصبح عملاً منظماً.. اعتمدت على الشفافية وروح التعاون، ونجحت في نشر الأمل وصناعة أثر ملموس في حياة الناس.",
+    vodafone_cash_number: "01009843183",
+    instapay_handle: "01113145058",
+    contact_phone: "01009843183",
+    whatsapp_number: "201009843183",
+    facebook_url: "https://www.facebook.com/EttehadShababFishaBena",
     prayer_offset_minutes: 0,
     post_prayer_adhkar_notif: true,
     prayer_notif_enabled: {
