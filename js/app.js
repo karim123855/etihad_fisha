@@ -479,7 +479,7 @@
 
   // ==================== AMBULANCE ====================
   function renderAmbulance() {
-    const amb = state.ambulance_status;
+    const units = DEFAULT_APP_DATA.ambulance_status.units;
     const isAvailable = Boolean(ambulanceStatus.is_available);
     const noteText = (ambulanceStatus.note || "").trim();
     const card = document.getElementById("ambulanceCard");
@@ -498,7 +498,7 @@
       <h3>إسعاف قرية فيشا بنا</h3>
       ${noteText ? `<div class="amb-note-box">${noteText}</div>` : ""}
       <div class="ambulance-numbers">
-        ${amb.units
+        ${units
         .map(
           (u) => `
           <div class="amb-call-row">
@@ -506,7 +506,7 @@
               <strong>${u.label}</strong>
               <div style="font-size:0.8rem;color:var(--text-muted)" dir="ltr">${u.phone}</div>
             </div>
-            <a href="tel:${u.phone}"><i data-lucide="phone"></i> اتصال</a>
+            <a href="tel:${u.phone.replace(/\s+/g, "")}"><i data-lucide="phone"></i> اتصال</a>
           </div>
         `
         )

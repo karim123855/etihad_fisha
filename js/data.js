@@ -48,8 +48,7 @@ const DEFAULT_APP_DATA = {
     status: "available", // available | busy
     updated_at: "اليوم",
     units: [
-      { label: "نقطة إسعاف فيشا بنا", phone: "01098765432" },
-      { label: "سيارة إسعاف المبادرة", phone: "01011223344" },
+      { label: "سيارة إسعاف المبادرة", phone: "+20 106 163 1804" },
     ],
   },
 
