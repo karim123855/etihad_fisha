@@ -149,10 +149,13 @@
     document.getElementById("headerLogoFallback").textContent = firstChar;
     document.getElementById("aboutLogoFallback").textContent = firstChar;
 
-    if (logo_url) {
+    const resolvedLogo =
+      !logo_url || logo_url === "logo.png" ? "assets/logo.png" : logo_url;
+
+    if (resolvedLogo) {
       ["headerLogoImg", "aboutLogoImg"].forEach((id) => {
         const img = document.getElementById(id);
-        img.src = logo_url;
+        img.src = resolvedLogo;
         img.classList.remove("hidden");
       });
       document.getElementById("headerLogoFallback").classList.add("hidden");
