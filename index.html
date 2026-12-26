@@ -543,10 +543,11 @@
           </button>
         </div>
 
-        <div class="segmented-control admin-tabs" id="adminTabs">
+        <div class="segmented-control admin-tabs scrollable-seg" id="adminTabs">
           <button type="button" class="seg-btn active" data-admintab="fares">الأجرة</button>
           <button type="button" class="seg-btn" data-admintab="donations">التبرعات العينية</button>
           <button type="button" class="seg-btn" data-admintab="announcements">الإعلانات</button>
+          <button type="button" class="seg-btn" data-admintab="ambulance">الإسعاف</button>
         </div>
 
         <!-- Admin Tab: Fares (3 fields: من، إلى، السعر) -->
@@ -594,6 +595,33 @@
 
             <button type="submit" class="btn-primary full-width mt-12" id="adminAnnouncementSaveBtn">
               <i data-lucide="save"></i> حفظ الإعلان
+            </button>
+          </form>
+        </div>
+
+        <!-- Admin Tab: Ambulance Status -->
+        <div id="adminTab-ambulance" class="admin-tab-pane hidden">
+          <form id="adminAmbulanceForm" class="glass-card admin-crud-form">
+            <h4>التحكم في حالة الإسعاف</h4>
+
+            <div class="setting-row">
+              <div>
+                <strong id="adminAmbulanceToggleLabel">الإسعاف متاحة الآن</strong>
+                <p class="helper-text">تبديل الحالة بين متاحة وغير متاحة</p>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="adminAmbulanceAvailable" checked />
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <div class="form-group mt-12">
+              <label for="adminAmbulanceNote">ملاحظة (اختياري)</label>
+              <input type="text" id="adminAmbulanceNote" placeholder="مثلاً: في مشوار بالمنصورة أو رقم تليفون بديل" />
+            </div>
+
+            <button type="submit" class="btn-primary full-width mt-12" id="adminAmbulanceSaveBtn">
+              <i data-lucide="save"></i> حفظ الحالة
             </button>
           </form>
         </div>

@@ -39,6 +39,11 @@
     text: "",
     is_active: false,
   };
+  let ambulanceStatus = {
+    id: 1,
+    is_available: true,
+    note: "",
+  };
 
   function saveState() {
     try {
@@ -475,20 +480,23 @@
   // ==================== AMBULANCE ====================
   function renderAmbulance() {
     const amb = state.ambulance_status;
-    const isAvailable = amb.status === "available";
+    const isAvailable = Boolean(ambulanceStatus.is_available);
+    const noteText = (ambulanceStatus.note || "").trim();
     const card = document.getElementById("ambulanceCard");
     const homeBadge = document.getElementById("homeAmbulanceBadge");
 
-    homeBadge.textContent = isAvailable ? "متاح الآن" : "في مأمورية";
-    homeBadge.className = `status-mini ${isAvailable ? "available" : "busy"}`;
+    if (homeBadge) {
+      homeBadge.textContent = isAvailable ? "متاحة الآن" : "غير متاحة حاليًا";
+      homeBadge.className = `status-mini ${isAvailable ? "available" : "busy"}`;
+    }
 
     card.innerHTML = `
       <div class="status-pill-lg ${isAvailable ? "available" : "busy"}">
         <span class="pulse-dot"></span>
-        ${isAvailable ? "متاح الآن للتحرك" : "غير متاح — في مأمورية حاليًا"}
+        ${isAvailable ? "الإسعاف متاحة الآن" : "الإسعاف غير متاحة حاليًا"}
       </div>
       <h3>إسعاف قرية فيشا بنا</h3>
-      <p class="helper-text">آخر تحديث للحالة: ${amb.updated_at}</p>
+      ${noteText ? `<div class="amb-note-box">${noteText}</div>` : ""}
       <div class="ambulance-numbers">
         ${amb.units
         .map(
@@ -980,6 +988,7 @@
       renderAdminFaresCrud();
       renderAdminDonations();
       renderAdminAnnouncement();
+      renderAdminAmbulance();
     } else {
       const adminTab = document.getElementById("tab-admin");
       if (adminTab && adminTab.classList.contains("active")) {
@@ -1037,10 +1046,11 @@
     const sb = getSb();
     if (!sb) return;
     try {
-      const [faresRes, donationsRes, annRes] = await Promise.all([
+      const [faresRes, donationsRes, annRes, ambRes] = await Promise.all([
         sb.from("fares").select("*"),
         sb.from("in_kind_donations").select("*").order("created_at", { ascending: false }),
         sb.from("site_announcements").select("*").limit(1).maybeSingle(),
+        sb.from("ambulance_status").select("*").eq("id", 1).maybeSingle(),
       ]);
 
       if (!faresRes.error && Array.isArray(faresRes.data)) {
@@ -1069,6 +1079,18 @@
         if (currentUserRole === "admin") renderAdminAnnouncement();
       } else if (annRes.error) {
         console.warn("site_announcements load error:", annRes.error.message);
+      }
+
+      if (!ambRes.error && ambRes.data) {
+        ambulanceStatus = {
+          id: ambRes.data.id ?? 1,
+          is_available: Boolean(ambRes.data.is_available),
+          note: ambRes.data.note || "",
+        };
+        renderAmbulance();
+        if (currentUserRole === "admin") renderAdminAmbulance();
+      } else if (ambRes.error) {
+        console.warn("ambulance_status load error:", ambRes.error.message);
       }
     } catch (err) {
       console.warn("Supabase fetch failed:", err);
@@ -1310,6 +1332,22 @@
     annToggle.checked = Boolean(announcementData.is_active);
   }
 
+  function updateAdminAmbulanceLabel(isAvail) {
+    const label = document.getElementById("adminAmbulanceToggleLabel");
+    if (!label) return;
+    label.textContent = isAvail ? "الإسعاف متاحة الآن" : "الإسعاف غير متاحة حاليًا";
+    label.style.color = isAvail ? "var(--emerald-dark)" : "var(--danger)";
+  }
+
+  function renderAdminAmbulance() {
+    const toggle = document.getElementById("adminAmbulanceAvailable");
+    const noteInput = document.getElementById("adminAmbulanceNote");
+    if (!toggle || !noteInput) return;
+    toggle.checked = Boolean(ambulanceStatus.is_available);
+    noteInput.value = ambulanceStatus.note || "";
+    updateAdminAmbulanceLabel(toggle.checked);
+  }
+
   function resetFareForm() {
     editingFareId = null;
     document.getElementById("adminFareForm").reset();
@@ -1384,6 +1422,38 @@
       showToast("تم حفظ الإعلان بنجاح", "success");
       await loadSupabaseTables();
     });
+
+    const ambToggle = document.getElementById("adminAmbulanceAvailable");
+    if (ambToggle) {
+      ambToggle.addEventListener("change", () => {
+        updateAdminAmbulanceLabel(ambToggle.checked);
+      });
+    }
+
+    document.getElementById("adminAmbulanceForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (currentUserRole !== "admin") return;
+      const sb = getSb();
+      if (!sb) return;
+
+      const payload = {
+        is_available: document.getElementById("adminAmbulanceAvailable").checked,
+        note: document.getElementById("adminAmbulanceNote").value.trim() || null,
+      };
+
+      const { error } = await sb
+        .from("ambulance_status")
+        .update(payload)
+        .eq("id", 1);
+
+      if (error) {
+        showToast("تعذر تحديث حالة الإسعاف: " + error.message, "error");
+        return;
+      }
+
+      showToast("تم تحديث حالة الإسعاف بنجاح", "success");
+      await loadSupabaseTables();
+    });
   }
 
   function initModals() {
@@ -1400,6 +1470,7 @@
       renderAdminFaresCrud();
       renderAdminDonations();
       renderAdminAnnouncement();
+      renderAdminAmbulance();
       switchTab("admin");
     };
 
