@@ -139,7 +139,8 @@
     const { initiative_name, logo_url, about_us_text, vodafone_cash_number, instapay_handle, contact_phone, whatsapp_number, facebook_url } =
       state.app_settings;
 
-    document.getElementById("headerInitiativeName").textContent = initiative_name;
+    const headerInitEl = document.getElementById("headerInitiativeName");
+    if (headerInitEl) headerInitEl.textContent = initiative_name;
     document.getElementById("aboutInitiativeName").textContent = initiative_name;
     document.getElementById("aboutUsText").textContent = about_us_text;
     document.getElementById("vfCashNumber").textContent = vodafone_cash_number;

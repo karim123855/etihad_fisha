@@ -143,6 +143,19 @@ html, body {
   gap: 12px;
 }
 
+.header-logo-plain {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.header-logo-plain img {
+  height: 44px;
+  width: auto;
+  display: block;
+  object-fit: contain;
+}
+
 .logo-avatar {
   width: 48px;
   height: 48px;
