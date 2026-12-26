@@ -129,12 +129,6 @@
             <span>فصائل الدم</span>
             <small>دليل المتبرعين</small>
           </button>
-
-          <button class="glass-card quick-tile tile-emerald" data-nav="services" data-sub="donations">
-            <div class="tile-icon"><i data-lucide="heart-handshake"></i></div>
-            <span>تبرع عيني</span>
-            <small>شارك بالخير</small>
-          </button>
         </div>
 
         <!-- Official Emergency Footer Notice -->
@@ -294,7 +288,6 @@
         <div class="segmented-control glass-surface">
           <button class="seg-btn active" data-subtab="services-fares">الأجرة</button>
           <button class="seg-btn" data-subtab="services-workers">العمالة والمهن</button>
-          <button class="seg-btn" data-subtab="services-donations">تبرع عيني</button>
         </div>
 
         <!-- Sub-tab: Fares -->
@@ -347,62 +340,6 @@
               <button class="chip" data-cat="سائق ميكروباص">ميكروباص</button>
             </div>
             <div class="workers-list" id="workersList">
-              <!-- Rendered dynamically -->
-            </div>
-          </div>
-        </div>
-
-        <!-- Sub-tab: In-kind Donations -->
-        <div id="sub-services-donations" class="subtab-view">
-          <div class="glass-card">
-            <div class="card-title-row">
-              <h3><i data-lucide="gift"></i> تبرع عيني (أغراض / ملابس / أجهزة)</h3>
-            </div>
-            <p class="helper-text">تخضع التبرعات لمراجعة المشرف قبل النشر لضمان المصداقية والخصوصية.</p>
-
-            <form id="donationForm" class="app-form">
-              <div class="form-group">
-                <label for="donationImages">صورة الشيء (من الكاميرا أو المعرض)</label>
-                <label class="upload-dropzone" for="donationImages">
-                  <i data-lucide="camera"></i>
-                  <span>اضغط لاختيار صورة</span>
-                  <input type="file" id="donationImages" accept="image/*" hidden />
-                </label>
-                <div id="donationPreviewGrid" class="preview-grid"></div>
-              </div>
-
-              <div class="form-group">
-                <label for="donationDesc">الوصف</label>
-                <textarea id="donationDesc" rows="2" placeholder="مثال: سرير أطفال بحالة ممتازة أو ملابس شتوية..."
-                  required></textarea>
-              </div>
-
-              <div class="form-group">
-                <label for="donorName">الاسم</label>
-                <input type="text" id="donorName" placeholder="اسم المتبرع" required />
-              </div>
-
-              <div class="form-group">
-                <label for="donorPhone">رقم التليفون</label>
-                <input type="tel" id="donorPhone" placeholder="010xxxxxxxx" required />
-              </div>
-
-              <button type="submit" class="btn-emerald full-width" id="donationSubmitBtn">
-                <i data-lucide="send"></i> إرسال التبرع للمراجعة
-              </button>
-            </form>
-
-            <div id="donationPendingNotice" class="pending-notice hidden" role="status">
-              <i data-lucide="clock"></i>
-              <span>تم استلام تبرعك بنجاح وهو الآن <strong>قيد المراجعة</strong> من الإدارة.</span>
-            </div>
-          </div>
-
-          <div class="glass-card">
-            <div class="card-title-row">
-              <h3><i data-lucide="package-check"></i> تبرعات متاحة حاليًا</h3>
-            </div>
-            <div id="approvedDonationsList" class="donations-list">
               <!-- Rendered dynamically -->
             </div>
           </div>
@@ -519,7 +456,7 @@
             <i data-lucide="shield-check"></i>
             <div>
               <strong>لوحة الإدارة</strong>
-              <p class="helper-text">إدارة الأجرة، مراجعة التبرعات العينية، والإعلانات</p>
+              <p class="helper-text">إدارة الأجرة، الإعلانات، وحالة الإسعاف</p>
             </div>
           </div>
           <button class="btn-outline-sm" id="openAdminModalBtn">فتح اللوحة</button>
@@ -536,7 +473,7 @@
         <div class="glass-card admin-page-header">
           <div>
             <h2><i data-lucide="shield-check"></i> لوحة الإدارة</h2>
-            <p class="helper-text">إدارة الأجرة، التبرعات العينية، والإعلانات</p>
+            <p class="helper-text">إدارة الأجرة، الإعلانات، وحالة الإسعاف</p>
           </div>
           <button type="button" class="btn-outline-sm logout-pill-btn" id="adminLogoutBtn">
             <i data-lucide="log-out"></i> خروج
@@ -545,7 +482,6 @@
 
         <div class="segmented-control admin-tabs scrollable-seg" id="adminTabs">
           <button type="button" class="seg-btn active" data-admintab="fares">الأجرة</button>
-          <button type="button" class="seg-btn" data-admintab="donations">التبرعات العينية</button>
           <button type="button" class="seg-btn" data-admintab="announcements">الإعلانات</button>
           <button type="button" class="seg-btn" data-admintab="ambulance">الإسعاف</button>
         </div>
@@ -565,11 +501,6 @@
             </div>
           </form>
           <div id="adminFaresCrudList" class="admin-crud-list"></div>
-        </div>
-
-        <!-- Admin Tab: In-Kind Donations Moderation -->
-        <div id="adminTab-donations" class="admin-tab-pane hidden">
-          <div id="adminDonationsList" class="admin-crud-list"></div>
         </div>
 
         <!-- Admin Tab: Site Announcements -->

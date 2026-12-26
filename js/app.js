@@ -986,7 +986,6 @@
 
     if (isAdmin) {
       renderAdminFaresCrud();
-      renderAdminDonations();
       renderAdminAnnouncement();
       renderAdminAmbulance();
     } else {
@@ -1046,9 +1045,8 @@
     const sb = getSb();
     if (!sb) return;
     try {
-      const [faresRes, donationsRes, annRes, ambRes] = await Promise.all([
+      const [faresRes, annRes, ambRes] = await Promise.all([
         sb.from("fares").select("*"),
-        sb.from("in_kind_donations").select("*").order("created_at", { ascending: false }),
         sb.from("site_announcements").select("*").limit(1).maybeSingle(),
         sb.from("ambulance_status").select("*").order("id", { ascending: true }).limit(1).maybeSingle(),
       ]);
@@ -1059,14 +1057,6 @@
         if (currentUserRole === "admin") renderAdminFaresCrud();
       } else if (faresRes.error) {
         console.warn("fares load error:", faresRes.error.message);
-      }
-
-      if (!donationsRes.error && Array.isArray(donationsRes.data)) {
-        state.donations = donationsRes.data;
-        renderApprovedDonations();
-        if (currentUserRole === "admin") renderAdminDonations();
-      } else if (donationsRes.error) {
-        console.warn("in_kind_donations load error:", donationsRes.error.message);
       }
 
       if (!annRes.error && annRes.data) {
@@ -1487,7 +1477,6 @@
         return;
       }
       renderAdminFaresCrud();
-      renderAdminDonations();
       renderAdminAnnouncement();
       renderAdminAmbulance();
       switchTab("admin");
@@ -1519,8 +1508,6 @@
     renderFares();
     initWorkersFilter();
     renderWorkers();
-    initDonationForm();
-    renderApprovedDonations();
     initCopyButtons();
     initContactForm();
     initModals();
