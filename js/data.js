@@ -1,0 +1,157 @@
+// Default seed data for Fisha Bana Village App (MVP)
+const DEFAULT_APP_DATA = {
+  app_settings: {
+    initiative_name: "مبادرة فيشا بنا",
+    logo_url: "logo.png",
+    about_us_text:
+      "مبادرة شبابية تطوعية تهدف إلى خدمة أهالي قرية فيشا بنا وتيسير الوصول للخدمات الطبية والطارئة والدينية والمجتمعية في مكان واحد، بروح التكافل والتعاون.",
+    vodafone_cash_number: "01012345678",
+    instapay_handle: "fishabana@instapay",
+    contact_phone: "01012345678",
+    whatsapp_number: "201012345678",
+    facebook_url: "https://facebook.com",
+    prayer_offset_minutes: 0,
+    post_prayer_adhkar_notif: true,
+    prayer_notif_enabled: {
+      fajr: true,
+      sunrise: false,
+      dhuhr: true,
+      asr: true,
+      maghrib: true,
+      isha: true,
+    },
+  },
+
+  // Base prayer times for Fisha Bana (Dakahlia, Egypt) - stored locally for offline use
+  base_prayers: [
+    { key: "fajr", name: "الفجر", time: "05:12" },
+    { key: "sunrise", name: "الشروق", time: "06:44" },
+    { key: "dhuhr", name: "الظهر", time: "11:58" },
+    { key: "asr", name: "العصر", time: "14:52" },
+    { key: "maghrib", name: "المغرب", time: "17:12" },
+    { key: "isha", name: "العشاء", time: "18:34" },
+  ],
+
+  events: [
+    {
+      id: "ev1",
+      title: "الاستعداد لشهر رمضان المبارك",
+      type: "ramadan",
+      event_date: "2027-02-08",
+      location: "مساجد وساحات قرية فيشا بنا",
+      details: "ترقبوا جدول مواعيد السحور والإمساك ودورة رمضان الرياضية فور انطلاق الشهر الكريم.",
+      is_active: true,
+    },
+  ],
+
+  ambulance_status: {
+    status: "available", // available | busy
+    updated_at: "اليوم",
+    units: [
+      { label: "نقطة إسعاف فيشا بنا", phone: "01098765432" },
+      { label: "سيارة إسعاف المبادرة", phone: "01011223344" },
+    ],
+  },
+
+  clinic_bookings: [],
+
+  blood_donors: [
+    { id: "b1", name: "أحمد محمود السيد", blood_type: "O+", phone: "01023456789", last_donation_date: "2026-08-15" },
+    { id: "b2", name: "إسلام عبد الرحمن", blood_type: "A+", phone: "01034567890", last_donation_date: "2026-09-02" },
+    { id: "b3", name: "كريم حسن علي", blood_type: "B+", phone: "01122334455", last_donation_date: "2026-07-20" },
+    { id: "b4", name: "مصطفى إبراهيم", blood_type: "O-", phone: "01234567891", last_donation_date: "2026-10-01" },
+    { id: "b5", name: "يوسف سامي", blood_type: "AB+", phone: "01099887766", last_donation_date: "2026-06-11" },
+    { id: "b6", name: "طارق فوزي", blood_type: "A-", phone: "01555443322", last_donation_date: "2026-09-19" },
+  ],
+
+  pharmacies: [
+    {
+      id: "p1",
+      name: "صيدلية د. محمد عبد الله",
+      phone: "01022113344",
+      address: "شارع المسجد الكبير — فيشا بنا",
+      status: "open",
+      working_hours: "9 ص - 12 ص",
+    },
+    {
+      id: "p2",
+      name: "صيدلية الشفاء",
+      phone: "01055667788",
+      address: "أمام الوحدة الصحية — فيشا بنا",
+      status: "on_call",
+      working_hours: "نبطشية 24 ساعة",
+    },
+    {
+      id: "p3",
+      name: "صيدلية الرحمة",
+      phone: "01144556677",
+      address: "طريق المنصورة — مدخل القرية",
+      status: "closed",
+      working_hours: "10 ص - 10 م",
+    },
+  ],
+
+  donations: [
+    {
+      id: "d1",
+      donor_name: "فاعل خير",
+      phone: "01012345678",
+      description: "بطاطين شتوية جديدة (عدد 4) للتسليم للأسر الأولى بالرعاية",
+      image_urls: [],
+      status: "available", // pending | available | claimed
+      created_at: "منذ يومين",
+    },
+  ],
+
+  workers: [
+    { id: "w1", name: "الأسطى سعيد عبده", category: "سباك", phone: "01066778899", notes: "تأسيس وصيانة" },
+    { id: "w2", name: "م. حسام كمال", category: "كهربائي", phone: "01077889900", notes: "أعطال ومنازل" },
+    { id: "w3", name: "عماد فتحي", category: "نقاش", phone: "01188990011", notes: "دهانات حديثة" },
+    { id: "w4", name: "جمال رضا", category: "نجار", phone: "01299001122", notes: "أبواب وشبابيك" },
+    { id: "w5", name: "حمادة توك توك", category: "سائق توك توك", phone: "01033445566", notes: "داخل القرية والعزب" },
+    { id: "w6", name: "أبو يوسف", category: "سائق ميكروباص", phone: "01044556677", notes: "خط المنصورة / أجا" },
+  ],
+
+  fares: [
+    { id: "f1", destination: "المنصورة", vehicle_type: "ميكروباص", price: "15 جنيه", updated_at: "2026-12-20" },
+    { id: "f2", destination: "أجا", vehicle_type: "ميكروباص / سرفيس", price: "10 جنيه", updated_at: "2026-12-20" },
+    { id: "f3", destination: "سندوب", vehicle_type: "ميكروباص", price: "12 جنيه", updated_at: "2026-12-20" },
+    { id: "f4", destination: "مشاوير داخل القرية", vehicle_type: "توك توك", price: "10 جنيه", updated_at: "2026-12-20" },
+  ],
+
+  adhkar: {
+    after_prayer: [
+      { id: "ap1", text: "أَسْتَغْفِرُ اللَّهَ (ثلاثًا) اللَّهُمَّ أَنْتَ السَّلَامُ وَمِنْكَ السَّلَامُ، تَبَارَكْتَ يَا ذَا الْجَلَالِ وَالْإِكْرَامِ.", target: 1 },
+      { id: "ap2", text: "سُبْحَانَ اللَّهِ", target: 33 },
+      { id: "ap3", text: "الْحَمْدُ لِلَّهِ", target: 33 },
+      { id: "ap4", text: "اللَّهُ أَكْبَرُ", target: 33 },
+      { id: "ap5", text: "لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ.", target: 1 },
+    ],
+    morning: [
+      { id: "m1", text: "أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ.", target: 1 },
+      { id: "m2", text: "بِسْمِ اللَّهِ الَّذِي لَا يَضُرُّ مَعَ اسْمِهِ شَيْءٌ فِي الْأَرْضِ وَلَا فِي السَّمَاءِ وَهُوَ السَّمِيعُ الْعَلِيمُ.", target: 3 },
+      { id: "m3", text: "رَضِيتُ بِاللَّهِ رَبًّا، وَبِالْإِسْلَامِ دِينًا، وَبِمُحَمَّدٍ صَلَّى اللَّهُ عَلَيْهِ وَسَلَّمَ نَبِيًّا.", target: 3 },
+    ],
+    evening: [
+      { id: "e1", text: "أَمْسَيْنَا وَأَمْسَى الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ.", target: 1 },
+      { id: "e2", text: "أَعُوذُ بِكَلِمَاتِ اللَّهِ التَّامَّاتِ مِنْ شَرِّ مَا خَلَقَ.", target: 3 },
+      { id: "e3", text: "حَسْبِيَ اللَّهُ لَا إِلَهَ إِلَّا هُوَ عَلَيْهِ تَوَكَّلْتُ وَهُوَ رَبُّ الْعَرْشِ الْعَظِيمِ.", target: 7 },
+    ],
+    duas: [
+      { id: "du1", text: "رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً وَفِي الْآخِرَةِ حَسَنَةً وَقِنَا عَذَابَ النَّارِ.", target: 1 },
+      { id: "du2", text: "اللَّهُمَّ بَارِكْ لِأَهْلِ قَرْيَتِنَا وَاحْفَظْهُمْ مِنْ كُلِّ سُوءٍ، وَاشْفِ مَرْضَانَا وَارْحَمْ مَوْتَانَا.", target: 1 },
+      { id: "du3", text: "اللَّهُمَّ إِنِّي أَسْأَلُكَ عِلْمًا نَافِعًا، وَرِزْقًا طَيِّبًا، وَعَمَلًا مُتَقَبَّلًا.", target: 1 },
+    ],
+  },
+
+  notifications: [
+    {
+      id: "n1",
+      title: "مرحبًا بكم في تطبيق مبادرة فيشا بنا",
+      body: "يمكنك الآن حجز العيادات، متابعة حالة الإسعاف، ومعرفة مواقيت الصلاة بدون إنترنت.",
+      time: "الآن",
+    },
+  ],
+
+  contact_messages: [],
+};
