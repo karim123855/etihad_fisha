@@ -502,8 +502,8 @@
           <div class="account-card-info">
             <i data-lucide="user-circle"></i>
             <div>
-              <strong id="accountStatusTitle">تسجيل الدخول</strong>
-              <p class="helper-text" id="accountStatusSub">سجل الدخول بحسابك لمتابعة صلاحياتك</p>
+              <strong id="accountStatusTitle">دخول المشرفين</strong>
+              <p class="helper-text" id="accountStatusSub">تسجيل الدخول مخصص للمشرفين فقط — لا تحتاج للتسجيل إذا كنت مستخدمًا عاديًا</p>
             </div>
           </div>
           <div class="account-card-actions">
@@ -641,8 +641,12 @@
   <div class="modal-overlay hidden" id="loginModal" role="dialog" aria-modal="true">
     <div class="modal-card glass-card">
       <div class="modal-header">
-        <h3><i data-lucide="log-in"></i> تسجيل الدخول</h3>
+        <h3><i data-lucide="log-in"></i> تسجيل دخول المشرفين</h3>
         <button class="close-modal" data-close="loginModal"><i data-lucide="x"></i></button>
+      </div>
+      <div class="login-admin-notice" role="note">
+        <i data-lucide="info"></i>
+        <span>تسجيل الدخول مخصص للمشرفين (الأدمن) فقط. إذا لم تكن مشرفًا فلا تحتاج لتسجيل الدخول، يمكنك تصفح جميع الخدمات مباشرة.</span>
       </div>
       <form id="loginForm" class="stack-form">
         <div class="form-group">

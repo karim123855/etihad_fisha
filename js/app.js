@@ -995,8 +995,8 @@
       loginBtn.classList.add("hidden");
       logoutBtn.classList.remove("hidden");
     } else {
-      statusTitle.textContent = "تسجيل الدخول";
-      statusSub.textContent = "سجل الدخول بحسابك لمتابعة صلاحياتك";
+      statusTitle.textContent = "دخول المشرفين";
+      statusSub.textContent = "تسجيل الدخول مخصص للمشرفين فقط — لا تحتاج للتسجيل إذا كنت مستخدمًا عاديًا";
       roleBadge.classList.add("hidden");
       loginBtn.classList.remove("hidden");
       logoutBtn.classList.add("hidden");
