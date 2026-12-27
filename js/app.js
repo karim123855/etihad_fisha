@@ -74,10 +74,15 @@
     setTimeout(() => toast.remove(), 3200);
   }
 
+  let iconRefreshRaf = null;
   function refreshIcons() {
-    if (window.lucide && typeof window.lucide.createIcons === "function") {
-      window.lucide.createIcons();
-    }
+    if (iconRefreshRaf) return;
+    iconRefreshRaf = requestAnimationFrame(() => {
+      iconRefreshRaf = null;
+      if (window.lucide && typeof window.lucide.createIcons === "function") {
+        window.lucide.createIcons();
+      }
+    });
   }
 
   function addMinutesToTime(hhmm, offsetMin) {
@@ -435,16 +440,22 @@
     if (!img) return;
     if (card) card.dataset.prayer = prayerKey;
 
+    const cachedExt = localStorage.getItem(`fisha_prayer_ext_${prayerKey}`);
+    const extsToTry = cachedExt
+      ? [cachedExt, ...PRAYER_IMAGE_EXTS.filter((e) => e !== cachedExt)]
+      : PRAYER_IMAGE_EXTS;
+
     let extIndex = 0;
     const tryLoad = () => {
       if (currentPrayerBgKey !== prayerKey) return;
-      if (extIndex >= PRAYER_IMAGE_EXTS.length) {
+      if (extIndex >= extsToTry.length) {
         img.classList.remove("is-loaded");
         if (card) card.classList.remove("has-bg-image");
         img.removeAttribute("src");
         return;
       }
-      const ext = PRAYER_IMAGE_EXTS[extIndex++];
+      const ext = extsToTry[extIndex++];
+      img.dataset.currentExt = ext;
       img.classList.remove("is-loaded");
       if (card) card.classList.remove("has-bg-image");
       img.src = `./assets/prayers/${prayerKey}.${ext}`;
@@ -452,6 +463,9 @@
 
     img.onload = () => {
       if (currentPrayerBgKey === prayerKey) {
+        if (img.dataset.currentExt) {
+          localStorage.setItem(`fisha_prayer_ext_${prayerKey}`, img.dataset.currentExt);
+        }
         img.classList.add("is-loaded");
         if (card) card.classList.add("has-bg-image");
       }
