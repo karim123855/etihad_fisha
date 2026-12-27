@@ -14,15 +14,18 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <title>مبادرة فيشا بنا — التطبيق المجتمعي والخدمي</title>
 
-  <!-- Arabic Fonts: Cairo & IBM Plex Sans Arabic -->
+  <!-- Preconnects for faster CDN & API handshake -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="preconnect" href="https://unpkg.com" crossorigin />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="preconnect" href="https://ynsepojjkhlgabbtmdce.supabase.co" crossorigin />
   <link
     href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap"
     rel="stylesheet" />
 
-  <!-- Lucide Icons -->
-  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Lucide Icons (deferred so it doesn't block HTML parsing) -->
+  <script src="https://unpkg.com/lucide@latest" defer></script>
 
   <link rel="stylesheet" href="./css/styles.css" />
 </head>
