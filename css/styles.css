@@ -1850,7 +1850,7 @@ body {
   backdrop-filter: blur(4px);
   z-index: 60;
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: center;
   padding: 14px;
 }
@@ -1863,10 +1863,18 @@ body {
 
 .modal-card {
   width: 100%;
-  max-width: 470px;
+  max-width: 440px;
   max-height: 85vh;
   overflow-y: auto;
-  background: rgba(255, 255, 255, 0.94);
+  padding: 20px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.68);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 20px 44px rgba(15, 23, 42, 0.16);
   margin-bottom: 0;
 }
 
@@ -2089,8 +2097,8 @@ body {
 
 .account-card {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
+  align-items: stretch;
   gap: 12px;
   margin-bottom: 12px;
 }
@@ -2100,6 +2108,12 @@ body {
   align-items: center;
   gap: 10px;
   min-width: 0;
+  width: 100%;
+}
+
+.account-card-info > div {
+  min-width: 0;
+  flex: 1;
 }
 
 .account-card-info svg {
@@ -2121,15 +2135,20 @@ body {
 .account-card-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  width: 100%;
+  padding-top: 10px;
+  border-top: 1px solid rgba(14, 165, 233, 0.14);
 }
 
 .role-badge {
   font-size: 0.72rem;
   font-weight: 800;
-  padding: 3px 9px;
-  border-radius: 8px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
   background: var(--sky-light);
   color: var(--sky-dark);
 }
@@ -2637,4 +2656,130 @@ body {
   padding: 1px 8px;
   border-radius: 999px;
   background: rgba(14, 165, 233, 0.12);
+}
+
+
+/* Black Glassy Sign-In Modal */
+#loginModal {
+  background: rgba(0, 0, 0, 0.34);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+#loginModal .modal-card {
+  background: linear-gradient(145deg, rgba(0, 0, 0, 0.52), rgba(0, 0, 0, 0.34));
+  backdrop-filter: blur(28px) saturate(160%);
+  -webkit-backdrop-filter: blur(28px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06),
+    0 24px 56px rgba(0, 0, 0, 0.52);
+  color: #f8fafc;
+}
+
+#loginModal .modal-header {
+  border-bottom-color: rgba(255, 255, 255, 0.14);
+}
+
+#loginModal .modal-header h3 {
+  color: #ffffff;
+}
+
+#loginModal .close-modal {
+  background: rgba(255, 255, 255, 0.1);
+  color: #f1f5f9;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+#loginModal .close-modal:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+#loginModal .login-admin-notice {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: rgba(248, 250, 252, 0.92);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  margin-bottom: 16px;
+}
+
+#loginModal .login-admin-notice svg {
+  color: #38bdf8;
+}
+
+#loginModal #loginForm {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+#loginModal .form-group {
+  margin-bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+#loginModal label {
+  color: rgba(248, 250, 252, 0.94);
+  font-weight: 600;
+}
+
+#loginModal input {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: #ffffff;
+  border-radius: 14px;
+  padding: 12px 14px;
+}
+
+#loginModal input::placeholder {
+  color: rgba(226, 232, 240, 0.52);
+}
+
+#loginModal input:focus {
+  outline: none;
+  border-color: rgba(56, 189, 248, 0.7);
+  background: rgba(255, 255, 255, 0.12);
+  box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.2);
+}
+
+#loginModal #loginError {
+  background: rgba(239, 68, 68, 0.18);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  color: #fecaca;
+}
+
+#loginModal #loginSubmitBtn {
+  margin-top: 12px;
+  border-radius: 14px;
+  padding: 12px 16px;
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.85), rgba(2, 132, 199, 0.85));
+  border: 1px solid rgba(125, 211, 252, 0.35);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 10px 24px rgba(14, 165, 233, 0.32);
+}
+
+/* Site Footer */
+.site-footer {
+  text-align: center;
+  padding: 14px 12px 4px;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--text-soft);
+  letter-spacing: 0.4px;
+  direction: ltr;
+}
+
+.site-footer strong {
+  color: var(--text-main);
+  font-weight: 800;
 }
