@@ -1271,6 +1271,38 @@
     refreshIcons();
   }
 
+  function notifyAnnouncementIfNew(text, isActive) {
+    const clean = (text || "").trim();
+    if (!isActive || !clean) return;
+    const lastNotified = localStorage.getItem("fisha_last_announcement_notified");
+    if (lastNotified === clean) return;
+    localStorage.setItem("fisha_last_announcement_notified", clean);
+    triggerLocalNotification("تنبيه هام", clean);
+  }
+
+  function subscribeAnnouncementRealtime() {
+    const sb = getSb();
+    if (!sb || typeof sb.channel !== "function") return;
+    sb.channel("site-announcements-realtime")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "site_announcements" },
+        (payload) => {
+          const row = payload?.new;
+          if (!row) return;
+          announcementData = {
+            id: row.id ?? announcementData.id,
+            text: row.text ?? row.announcement_text ?? "",
+            is_active: Boolean(row.is_active ?? row.announcement_active),
+          };
+          renderAnnouncement();
+          notifyAnnouncementIfNew(announcementData.text, announcementData.is_active);
+          if (currentUserRole === "admin") renderAdminAnnouncement();
+        }
+      )
+      .subscribe();
+  }
+
   async function trackAndLoadSiteViews() {
     const sb = getSb();
     if (!sb) return;
@@ -1333,6 +1365,7 @@
           is_active: Boolean(annRes.data.is_active ?? annRes.data.announcement_active),
         };
         renderAnnouncement();
+        notifyAnnouncementIfNew(announcementData.text, announcementData.is_active);
         if (currentUserRole === "admin") renderAdminAnnouncement();
       } else if (annRes.error) {
         console.warn("site_announcements load error:", annRes.error.message);
@@ -2237,6 +2270,7 @@
     initAuth();
     loadCsvData();
     loadSupabaseTables();
+    subscribeAnnouncementRealtime();
     trackAndLoadSiteViews();
 
     updateClockAndPrayers();
