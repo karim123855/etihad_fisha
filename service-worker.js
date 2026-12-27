@@ -13,7 +13,12 @@ const APP_SHELL = [
   "./assets/icons/icon-512.png",
   "./assets/payments/instapay.png",
   "./assets/payments/vodafone-cash.png",
-  "./assets/prayers/fajr.jpeg",
+  "./assets/prayers/asr.png",
+  "./assets/prayers/dhuhr.png",
+  "./assets/prayers/fajr.png",
+  "./assets/prayers/isha.png",
+  "./assets/prayers/maghrib.png",
+  "./assets/prayers/sunrise.png",
 ];
 
 self.addEventListener("install", (event) => {
