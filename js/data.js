@@ -21,14 +21,14 @@ const DEFAULT_APP_DATA = {
     },
   },
 
-  // Base prayer times for Fisha Bana (Dakahlia, Egypt) - stored locally for offline use
+  // Base prayer times for Cairo, Egypt (Africa/Cairo) - fallback for offline use
   base_prayers: [
-    { key: "fajr", name: "الفجر", time: "05:12" },
-    { key: "sunrise", name: "الشروق", time: "06:44" },
-    { key: "dhuhr", name: "الظهر", time: "11:58" },
-    { key: "asr", name: "العصر", time: "14:52" },
-    { key: "maghrib", name: "المغرب", time: "17:12" },
-    { key: "isha", name: "العشاء", time: "18:34" },
+    { key: "fajr", name: "الفجر", time: "05:17" },
+    { key: "sunrise", name: "الشروق", time: "06:49" },
+    { key: "dhuhr", name: "الظهر", time: "11:56" },
+    { key: "asr", name: "العصر", time: "14:44" },
+    { key: "maghrib", name: "المغرب", time: "17:03" },
+    { key: "isha", name: "العشاء", time: "18:26" },
   ],
 
   events: [
@@ -101,14 +101,7 @@ const DEFAULT_APP_DATA = {
     },
   ],
 
-  workers: [
-    { id: "w1", name: "الأسطى سعيد عبده", category: "سباك", phone: "01066778899", notes: "تأسيس وصيانة" },
-    { id: "w2", name: "م. حسام كمال", category: "كهربائي", phone: "01077889900", notes: "أعطال ومنازل" },
-    { id: "w3", name: "عماد فتحي", category: "نقاش", phone: "01188990011", notes: "دهانات حديثة" },
-    { id: "w4", name: "جمال رضا", category: "نجار", phone: "01299001122", notes: "أبواب وشبابيك" },
-    { id: "w5", name: "حمادة توك توك", category: "سائق توك توك", phone: "01033445566", notes: "داخل القرية والعزب" },
-    { id: "w6", name: "أبو يوسف", category: "سائق ميكروباص", phone: "01044556677", notes: "خط المنصورة / أجا" },
-  ],
+  workers: [],
 
   fares: [
     { id: "f1", destination: "المنصورة", vehicle_type: "ميكروباص", price: "15 جنيه", updated_at: "2026-12-20" },

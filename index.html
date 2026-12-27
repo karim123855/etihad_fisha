@@ -78,7 +78,10 @@
         </div>
 
         <!-- Clock, Date & Next Prayer Countdown Card -->
-        <div class="glass-card hero-clock-card">
+        <div class="glass-card hero-clock-card" id="heroClockCard">
+          <div class="hero-clock-bg" aria-hidden="true">
+            <img class="hero-clock-bg-img" id="heroClockBgImg" alt="" />
+          </div>
           <div class="clock-top-row">
             <div>
               <div class="live-time" id="liveClock">--:--:--</div>
@@ -88,9 +91,14 @@
               </div>
             </div>
             <div class="next-prayer-box">
-              <span class="next-label">الصلاة القادمة</span>
+              <div class="next-prayer-head">
+                <span class="next-pulse-dot" aria-hidden="true"></span>
+                <span class="next-label">الصلاة القادمة</span>
+              </div>
               <strong id="nextPrayerName" class="next-name">--</strong>
-              <span id="nextPrayerCountdown" class="countdown-badge">--:--:--</span>
+              <div class="next-prayer-timer">
+                <span id="nextPrayerCountdown" class="countdown-badge">--:--:--</span>
+              </div>
             </div>
           </div>
 
@@ -325,6 +333,9 @@
           <div class="glass-card">
             <div class="card-title-row">
               <h3><i data-lucide="wrench"></i> دليل العمالة والمهن</h3>
+              <button type="button" id="workersAdminAddBtn" class="btn-outline-sm hidden">
+                <i data-lucide="plus"></i> إضافة عامل
+              </button>
             </div>
             <div class="search-box">
               <i data-lucide="search"></i>
@@ -367,7 +378,7 @@
 
           <div class="payment-method-box">
             <div class="pm-info">
-              <span class="pm-badge vf">فودافون كاش</span>
+              <img src="./assets/payments/vodafone-cash.png" alt="فودافون كاش" class="pm-icon-img" />
               <strong id="vfCashNumber" dir="ltr">01009843183</strong>
             </div>
             <button class="btn-copy" data-copy-target="vfCashNumber">
@@ -377,17 +388,13 @@
 
           <div class="payment-method-box">
             <div class="pm-info">
-              <span class="pm-badge ip">إنستاباي (InstaPay)</span>
+              <img src="./assets/payments/instapay.png" alt="إنستاباي" class="pm-icon-img" />
               <strong id="instaPayHandle" dir="ltr">01114135058</strong>
             </div>
             <button class="btn-copy" data-copy-target="instaPayHandle">
               <i data-lucide="copy"></i> نسخ
             </button>
           </div>
-
-          <a id="receiptWhatsappLink" href="#" target="_blank" rel="noopener" class="btn-soft-emerald full-width">
-            <i data-lucide="message-circle"></i> إرسال صورة إيصال التحويل عبر واتساب
-          </a>
         </div>
 
         <!-- Contact Us -->
@@ -407,31 +414,6 @@
               <i data-lucide="share-2"></i> فيسبوك
             </a>
           </div>
-
-          <form id="contactReportForm" class="app-form mt-12">
-            <div class="form-group">
-              <label for="msgType">نوع الرسالة</label>
-              <select id="msgType">
-                <option value="suggestion">اقتراح لتطوير التطبيق</option>
-                <option value="report">بلاغ عن خطأ (أجرة / رقم / صيدلية)</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label for="msgSender">الاسم</label>
-              <input type="text" id="msgSender" placeholder="اسمك الكريم" required />
-            </div>
-            <div class="form-group">
-              <label for="msgPhone">رقم الهاتف</label>
-              <input type="tel" id="msgPhone" placeholder="010xxxxxxxx" required />
-            </div>
-            <div class="form-group">
-              <label for="msgBody">التفاصيل</label>
-              <textarea id="msgBody" rows="2" placeholder="اكتب رسالتك هنا..." required></textarea>
-            </div>
-            <button type="submit" class="btn-primary full-width">
-              <i data-lucide="send"></i> إرسال للإدارة
-            </button>
-          </form>
         </div>
 
         <!-- Account Status Card -->
@@ -474,7 +456,12 @@
         <div class="glass-card admin-page-header">
           <div>
             <h2><i data-lucide="shield-check"></i> لوحة الإدارة</h2>
-            <p class="helper-text">إدارة الأجرة، الإعلانات، وحالة الإسعاف</p>
+            <p class="helper-text">إدارة الأجرة، الإعلانات، الإسعاف، فصائل الدم، الصيدليات، والعمالة الماهرة</p>
+            <span id="adminViewsBadge" class="admin-views-glass hidden">
+              <i data-lucide="eye"></i>
+              <span>مشاهدات الموقع</span>
+              <strong id="adminViewsCount">--</strong>
+            </span>
           </div>
           <button type="button" class="btn-outline-sm logout-pill-btn" id="adminLogoutBtn">
             <i data-lucide="log-out"></i> خروج
@@ -485,6 +472,9 @@
           <button type="button" class="seg-btn active" data-admintab="fares">الأجرة</button>
           <button type="button" class="seg-btn" data-admintab="announcements">الإعلانات</button>
           <button type="button" class="seg-btn" data-admintab="ambulance">الإسعاف</button>
+          <button type="button" class="seg-btn" data-admintab="blood">فصائل الدم</button>
+          <button type="button" class="seg-btn" data-admintab="pharmacies">الصيدليات</button>
+          <button type="button" class="seg-btn" data-admintab="workers">العمالة الماهرة</button>
         </div>
 
         <!-- Admin Tab: Fares (3 fields: من، إلى، السعر) -->
@@ -556,6 +546,89 @@
               <i data-lucide="save"></i> حفظ الحالة
             </button>
           </form>
+        </div>
+
+        <!-- Admin Tab: Blood Donors -->
+        <div id="adminTab-blood" class="admin-tab-pane hidden">
+          <form id="adminBloodForm" class="glass-card admin-crud-form">
+            <h4 id="adminBloodFormTitle">إضافة متبرع بالدم</h4>
+            <div class="admin-crud-grid">
+              <input type="text" id="adminBloodName" placeholder="الاسم الكامل" required />
+              <input type="number" id="adminBloodAge" placeholder="السن" min="16" max="80" />
+              <select id="adminBloodType" required>
+                <option value="">اختر الفصيلة</option>
+                <option value="A+">A+</option>
+                <option value="A-">A-</option>
+                <option value="B+">B+</option>
+                <option value="B-">B-</option>
+                <option value="AB+">AB+</option>
+                <option value="AB-">AB-</option>
+                <option value="O+">O+</option>
+                <option value="O-">O-</option>
+              </select>
+              <input type="tel" id="adminBloodPhone" placeholder="رقم التليفون" required />
+            </div>
+            <div class="admin-form-btns">
+              <button type="submit" class="btn-primary" id="adminBloodSubmitBtn">إضافة متبرع</button>
+              <button type="button" class="btn-outline-sm hidden" id="adminBloodCancelBtn">إلغاء التعديل</button>
+            </div>
+          </form>
+          <div id="adminBloodCrudList" class="admin-crud-list"></div>
+        </div>
+
+        <!-- Admin Tab: Pharmacies -->
+        <div id="adminTab-pharmacies" class="admin-tab-pane hidden">
+          <form id="adminPharmacyForm" class="glass-card admin-crud-form">
+            <h4 id="adminPharmacyFormTitle">إضافة صيدلية جديدة</h4>
+            <div class="admin-crud-grid">
+              <input type="text" id="adminPharmacyName" placeholder="اسم الصيدلية" required />
+              <input type="tel" id="adminPharmacyPhone" placeholder="رقم التليفون" required />
+              <input type="text" id="adminPharmacyAddress" placeholder="العنوان (اختياري)" />
+              <div id="adminPharmacyHoursWrap" class="admin-crud-grid" style="grid-column: 1 / -1;">
+                <div class="form-group" style="margin-bottom:0;">
+                  <label for="adminPharmacyOpenTime">وقت الفتح</label>
+                  <input type="time" id="adminPharmacyOpenTime" required />
+                </div>
+                <div class="form-group" style="margin-bottom:0;">
+                  <label for="adminPharmacyCloseTime">وقت الإغلاق</label>
+                  <input type="time" id="adminPharmacyCloseTime" required />
+                </div>
+              </div>
+            </div>
+            <div class="setting-row mt-12">
+              <div>
+                <strong>تعمل 24 ساعة</strong>
+                <p class="helper-text">إظهار شارة 24 ساعة للصيدلية</p>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="adminPharmacy24h" />
+                <span class="slider"></span>
+              </label>
+            </div>
+            <div class="admin-form-btns mt-12">
+              <button type="submit" class="btn-primary" id="adminPharmacySubmitBtn">إضافة صيدلية</button>
+              <button type="button" class="btn-outline-sm hidden" id="adminPharmacyCancelBtn">إلغاء التعديل</button>
+            </div>
+          </form>
+          <div id="adminPharmaciesCrudList" class="admin-crud-list"></div>
+        </div>
+
+        <!-- Admin Tab: Workers -->
+        <div id="adminTab-workers" class="admin-tab-pane hidden">
+          <form id="adminWorkerForm" class="glass-card admin-crud-form">
+            <h4 id="adminWorkerFormTitle">إضافة عامل / مهني جديد</h4>
+            <div class="admin-crud-grid">
+              <input type="text" id="adminWorkerName" placeholder="الاسم" required />
+              <input type="text" id="adminWorkerProfession" placeholder="المهنة / التخصص (مثلاً: سباك)" required />
+              <input type="tel" id="adminWorkerPhone" placeholder="رقم التليفون" required />
+              <input type="text" id="adminWorkerNotes" placeholder="ملاحظات (اختياري)" />
+            </div>
+            <div class="admin-form-btns">
+              <button type="submit" class="btn-primary" id="adminWorkerSubmitBtn">إضافة عامل</button>
+              <button type="button" class="btn-outline-sm hidden" id="adminWorkerCancelBtn">إلغاء التعديل</button>
+            </div>
+          </form>
+          <div id="adminWorkersCrudList" class="admin-crud-list"></div>
         </div>
       </section>
     </main>

@@ -42,6 +42,9 @@
   let currentUser = null;
   let currentUserRole = null; // "admin" | "user" | null
   let editingFareId = null;
+  let editingBloodId = null;
+  let editingPharmacyId = null;
+  let editingWorkerId = null;
   let announcementData = {
     id: null,
     text: "",
@@ -92,11 +95,78 @@
     return `${h12}:${String(m).padStart(2, "0")} ${period}`;
   }
 
+  function getCairoPrayerTimesMap(date = new Date()) {
+    const { dateKey } = getCairoTimeParts(date);
+    const [y0, m0, d0] = dateKey.split("-").map(Number);
+
+    // Detect Africa/Cairo UTC offset (handles standard +2 and DST +3 automatically)
+    const utcNoon = new Date(Date.UTC(y0, m0 - 1, d0, 12, 0, 0));
+    const cairoAtNoon = getCairoTimeParts(utcNoon);
+    const tzOffset = cairoAtNoon.h24 - 12;
+
+    // Cairo coordinates & Egyptian General Authority of Survey angles (Fajr 19.5°, Isha 17.5°)
+    const lat = 30.0444;
+    const lng = 31.2357;
+    const rad = Math.PI / 180;
+    const deg = 180 / Math.PI;
+
+    let year = y0;
+    let month = m0;
+    if (month <= 2) {
+      year -= 1;
+      month += 12;
+    }
+    const A = Math.floor(year / 100);
+    const B = 2 - A + Math.floor(A / 4);
+    const jd = Math.floor(365.25 * (year + 4716)) + Math.floor(30.6001 * (month + 1)) + d0 + B - 1524.5;
+
+    const D = jd + 0.5 - lng / 360 - 2451545.0;
+    const g = ((357.529 + 0.98560028 * D) % 360) * rad;
+    const q = (280.459 + 0.98564736 * D) % 360;
+    const L = ((q + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)) % 360) * rad;
+    const e = (23.439 - 0.00000036 * D) * rad;
+
+    let RA = (Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L)) * deg) / 15;
+    RA = ((RA % 24) + 24) % 24;
+    const decl = Math.asin(Math.sin(e) * Math.sin(L)) * deg;
+    let eqt = q / 15 - RA;
+    if (eqt > 12) eqt -= 24;
+    if (eqt < -12) eqt += 24;
+
+    const hourAngle = (angleDeg) => {
+      const cosHa =
+        (Math.sin(angleDeg * rad) - Math.sin(lat * rad) * Math.sin(decl * rad)) /
+        (Math.cos(lat * rad) * Math.cos(decl * rad));
+      const clamped = Math.max(-1, Math.min(1, cosHa));
+      return (Math.acos(clamped) * deg) / 15;
+    };
+
+    const noon = 12 + tzOffset - lng / 15 - eqt;
+    const asrAngle = Math.atan(1 / (1 + Math.tan(Math.abs(lat - decl) * rad))) * deg;
+
+    const fmt = (h) => {
+      const totalMin = Math.round(h * 60);
+      const hh = ((Math.floor(totalMin / 60) % 24) + 24) % 24;
+      const mm = ((totalMin % 60) + 60) % 60;
+      return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+    };
+
+    return {
+      fajr: fmt(noon - hourAngle(-19.5)),
+      sunrise: fmt(noon - hourAngle(-0.833)),
+      dhuhr: fmt(noon),
+      asr: fmt(noon + hourAngle(asrAngle)),
+      maghrib: fmt(noon + hourAngle(-0.833)),
+      isha: fmt(noon + hourAngle(-17.5)),
+    };
+  }
+
   function getAdjustedPrayers() {
     const offset = Number(state.app_settings.prayer_offset_minutes || 0);
+    const cairoMap = getCairoPrayerTimesMap();
     return state.base_prayers.map((p) => ({
       ...p,
-      adjustedTime: addMinutesToTime(p.time, offset),
+      adjustedTime: addMinutesToTime(cairoMap[p.key] || p.time, offset),
     }));
   }
 
@@ -189,8 +259,6 @@
     document.getElementById("contactCallBtn").href = `tel:${contact_phone}`;
     document.getElementById("contactWaBtn").href = `https://wa.me/${whatsapp_number}`;
     document.getElementById("contactFbBtn").href = facebook_url;
-    document.getElementById("receiptWhatsappLink").href =
-      `https://wa.me/${whatsapp_number}?text=${encodeURIComponent("السلام عليكم، أرفق لكم صورة إيصال التبرع للمبادرة.")}`;
   }
 
   // ==================== DYNAMIC EVENT BANNER ====================
@@ -213,9 +281,35 @@
       general: "حدث مهم",
     };
 
+    const isRamadan = activeEvent.type === "ramadan";
+    banner.classList.toggle("is-ramadan", isRamadan);
+
+    const badgeIcon = isRamadan
+      ? `<svg class="ramadan-badge-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79Z"/></svg>`
+      : "";
+
+    const ramadanDecor = isRamadan
+      ? `<div class="ramadan-decor" aria-hidden="true">
+          <svg class="ramadan-moon-svg" viewBox="0 0 120 120" fill="none">
+            <path d="M84 68.5A34 34 0 0 1 45.5 30a34 34 0 1 0 38.5 38.5Z" fill="url(#ramadanGold)" opacity="0.22"/>
+            <circle cx="32" cy="28" r="2.2" fill="#FDE68A" opacity="0.65"/>
+            <circle cx="92" cy="24" r="1.6" fill="#FDE68A" opacity="0.5"/>
+            <circle cx="24" cy="76" r="1.8" fill="#FDE68A" opacity="0.45"/>
+            <path d="M52 18l1.6 3.8 3.9 1.6-3.9 1.6L52 28.8l-1.6-3.8-3.9-1.6 3.9-1.6L52 18Z" fill="#FDE68A" opacity="0.6"/>
+            <defs>
+              <linearGradient id="ramadanGold" x1="20" y1="20" x2="95" y2="95" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#FDE68A"/>
+                <stop offset="1" stop-color="#F59E0B"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>`
+      : "";
+
     banner.innerHTML = `
-      <div>
-        <span class="event-badge">${typeLabels[activeEvent.type] || "مناسبة"}</span>
+      ${ramadanDecor}
+      <div class="event-banner-content">
+        <span class="event-badge">${badgeIcon}${typeLabels[activeEvent.type] || "مناسبة"}</span>
         <h3>${activeEvent.title}</h3>
         <p>${activeEvent.details}</p>
       </div>
@@ -323,9 +417,47 @@
       const mins = String(Math.floor((minDiff % 3600) / 60)).padStart(2, "0");
       const secs = String(minDiff % 60).padStart(2, "0");
       document.getElementById("nextPrayerCountdown").textContent = `${hrs}:${mins}:${secs}`;
+      updateHeroClockBg(nextPrayer.key);
     }
 
     renderMiniPrayerStrip(prayers, nextPrayer?.key);
+  }
+
+  let currentPrayerBgKey = null;
+  const PRAYER_IMAGE_EXTS = ["jpg", "jpeg", "png", "webp"];
+
+  function updateHeroClockBg(prayerKey) {
+    if (!prayerKey || prayerKey === currentPrayerBgKey) return;
+    currentPrayerBgKey = prayerKey;
+
+    const img = document.getElementById("heroClockBgImg");
+    const card = document.getElementById("heroClockCard");
+    if (!img) return;
+    if (card) card.dataset.prayer = prayerKey;
+
+    let extIndex = 0;
+    const tryLoad = () => {
+      if (currentPrayerBgKey !== prayerKey) return;
+      if (extIndex >= PRAYER_IMAGE_EXTS.length) {
+        img.classList.remove("is-loaded");
+        if (card) card.classList.remove("has-bg-image");
+        img.removeAttribute("src");
+        return;
+      }
+      const ext = PRAYER_IMAGE_EXTS[extIndex++];
+      img.classList.remove("is-loaded");
+      if (card) card.classList.remove("has-bg-image");
+      img.src = `./assets/prayers/${prayerKey}.${ext}`;
+    };
+
+    img.onload = () => {
+      if (currentPrayerBgKey === prayerKey) {
+        img.classList.add("is-loaded");
+        if (card) card.classList.add("has-bg-image");
+      }
+    };
+    img.onerror = tryLoad;
+    tryLoad();
   }
 
   function renderMiniPrayerStrip(prayers, nextKey) {
@@ -553,12 +685,18 @@
     refreshIcons();
   }
 
-  // ==================== BLOOD DONORS (CSV) ====================
+  // ==================== BLOOD DONORS (SUPABASE) ====================
+  function normalizeBloodType(val) {
+    return String(val || "").replace(/\s+/g, "").toUpperCase();
+  }
+
   function renderBloodDonors() {
     const query = (document.getElementById("bloodSearchInput")?.value || "").trim().toLowerCase();
     const filtered = state.blood_donors.filter((d) => {
-      const typeMatch = currentBloodFilter === "ALL" || d.blood_type === currentBloodFilter;
-      const nameMatch = !query || (d.name && d.name.toLowerCase().includes(query));
+      const displayName = (d.name || "").toLowerCase();
+      const normType = normalizeBloodType(d.blood_type);
+      const typeMatch = currentBloodFilter === "ALL" || normType === normalizeBloodType(currentBloodFilter);
+      const nameMatch = !query || displayName.includes(query);
       return typeMatch && nameMatch;
     });
 
@@ -569,20 +707,26 @@
     }
 
     list.innerHTML = filtered
-      .map(
-        (d) => `
+      .map((d) => {
+        const displayName = d.name || "";
+        const normType = normalizeBloodType(d.blood_type);
+        const metaParts = [];
+        if (d.age) metaParts.push(`${d.age} سنة`);
+        if (d.phone) metaParts.push(d.phone);
+        const metaText = metaParts.length ? metaParts.join(" • ") : "متبرع بالدم";
+        return `
       <div class="directory-item">
         <div class="dir-main">
-          <strong>${d.name}</strong>
-          <span>${d.age ? "السن: " + d.age + " سنة" : "متبرع بالدم"}</span>
+          <strong>${displayName}</strong>
+          <span>${metaText}</span>
         </div>
         <div class="dir-actions">
-          <span class="blood-badge">${d.blood_type}</span>
+          <span class="blood-badge">${normType}</span>
           ${d.phone ? `<a href="tel:${d.phone}" class="action-circle call" title="اتصال"><i data-lucide="phone"></i></a>` : ""}
         </div>
       </div>
-    `
-      )
+    `;
+      })
       .join("");
     refreshIcons();
   }
@@ -601,28 +745,100 @@
     });
   }
 
-  // ==================== PHARMACIES (CSV) ====================
+  // ==================== PHARMACIES (SUPABASE + CSV FALLBACK) ====================
+  function formatTime12h(timeStr) {
+    if (timeStr === null || timeStr === undefined) return "غير محدد";
+    const cleaned = String(timeStr).trim();
+    if (!cleaned) return "غير محدد";
+    const parts = cleaned.split(":");
+    const h = Number(parts[0]);
+    if (!Number.isFinite(h) || h < 0 || h > 23) return "غير محدد";
+    const m = parts[1] !== undefined && parts[1] !== "" ? Number(parts[1]) : 0;
+    if (!Number.isFinite(m) || m < 0 || m > 59) return "غير محدد";
+    const period = h >= 12 ? "م" : "ص";
+    const h12 = h % 12 || 12;
+    return `${h12}:${String(m).padStart(2, "0")} ${period}`;
+  }
+
+  function parseTimeToMinutes(timeStr) {
+    if (!timeStr) return null;
+    const parts = String(timeStr).trim().split(":");
+    if (parts.length < 2) return null;
+    const h = Number(parts[0]);
+    const m = Number(parts[1]);
+    if (Number.isNaN(h) || Number.isNaN(m)) return null;
+    return h * 60 + m;
+  }
+
+  function getPharmacyStatus(p) {
+    const is24h = p.is_24h === true || p.is_24h === "true";
+    if (is24h) {
+      return { label: "مفتوح 24 ساعة", isOpen: true, is24h: true };
+    }
+    const openMin = parseTimeToMinutes(p.open_time);
+    const closeMin = parseTimeToMinutes(p.close_time);
+    if (openMin === null || closeMin === null) {
+      return { label: "غير محدد", isOpen: null, is24h: false };
+    }
+    const now = new Date();
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+    let isOpen = false;
+    if (openMin < closeMin) {
+      isOpen = nowMin >= openMin && nowMin < closeMin;
+    } else if (openMin > closeMin) {
+      isOpen = nowMin >= openMin || nowMin < closeMin;
+    } else {
+      isOpen = true;
+    }
+    return { label: isOpen ? "مفتوح" : "مغلق", isOpen, is24h: false };
+  }
+
   function renderPharmacies() {
     const list = document.getElementById("pharmaciesList");
     if (!state.pharmacies.length) {
-      list.innerHTML = `<p class="helper-text">لا توجد صيدليات مسجلة حاليًا.</p>`;
+      list.innerHTML = `<p class="helper-text">لا توجد صيدليات مضافة بعد.</p>`;
       return;
     }
 
     list.innerHTML = state.pharmacies
-      .map(
-        (p) => `
-      <div class="directory-item">
+      .map((p) => {
+        const status = getPharmacyStatus(p);
+        const statusClass =
+          status.isOpen === true ? "open" : status.isOpen === false ? "closed" : "";
+        const statusBadge = statusClass
+          ? `<span class="pharmacy-status-pill ${statusClass}">${status.label}</span>`
+          : "";
+
+        const openFormatted = formatTime12h(p.open_time);
+        const closeFormatted = formatTime12h(p.close_time);
+        const hasValidHours = openFormatted !== "غير محدد" && closeFormatted !== "غير محدد";
+
+        const hoursText = status.is24h
+          ? ""
+          : hasValidHours
+            ? `من ${openFormatted} إلى ${closeFormatted}`
+            : "المواعيد غير محددة";
+
+        const cleanAddress = typeof p.address === "string" ? p.address.trim() : "";
+
+        return `
+      <div class="directory-item pharmacy-item">
         <div class="dir-main">
-          <strong>${p.name}</strong>
-          <span>الفتح: ${p.open_time || "--"} • الغلق: ${p.close_time || "--"}</span>
+          <div class="pharmacy-header">
+            <strong>${p.name}</strong>
+            ${statusBadge}
+          </div>
+          <div class="pharmacy-meta">
+            ${cleanAddress ? `<span>${cleanAddress}</span>` : ""}
+            ${hoursText ? `<span>${hoursText}</span>` : ""}
+          </div>
         </div>
         <div class="dir-actions">
           ${p.phone ? `<a href="tel:${p.phone}" class="action-circle call" title="اتصال بالدكتور"><i data-lucide="phone"></i></a>` : ""}
         </div>
       </div>
-    `
-      )
+    `;
+      })
       .join("");
     refreshIcons();
   }
@@ -658,37 +874,76 @@
   function renderWorkers() {
     const query = (document.getElementById("workerSearchInput").value || "").trim().toLowerCase();
     const filtered = state.workers.filter((w) => {
-      const catMatch = currentWorkerCat === "ALL" || w.category === currentWorkerCat;
+      const prof = (w.profession || "").trim();
+      const catMatch = currentWorkerCat === "ALL" || prof === currentWorkerCat;
       const textMatch =
         !query ||
-        w.name.toLowerCase().includes(query) ||
-        w.category.toLowerCase().includes(query) ||
+        (w.name && w.name.toLowerCase().includes(query)) ||
+        prof.toLowerCase().includes(query) ||
         (w.notes && w.notes.toLowerCase().includes(query));
       return catMatch && textMatch;
     });
 
+    const isAdmin = currentUserRole === "admin";
     const list = document.getElementById("workersList");
     if (!filtered.length) {
-      list.innerHTML = `<p class="helper-text">لا توجد نتائج مطابقة للبحث.</p>`;
+      list.innerHTML = `<p class="helper-text">لا توجد بيانات للعرض</p>`;
       return;
     }
 
     list.innerHTML = filtered
       .map(
-        (w) => `
+        (w) => {
+          const hasValidId = w.id !== undefined && w.id !== null && !String(w.id).startsWith("csv_");
+          return `
       <div class="directory-item">
         <div class="dir-main">
           <strong>${w.name}</strong>
-          <span>${w.category}${w.notes ? " • " + w.notes : ""}</span>
+          <span>${w.profession || ""}${w.notes ? " • " + w.notes : ""}</span>
         </div>
         <div class="dir-actions">
           <a href="tel:${w.phone}" class="action-circle call" title="اتصال"><i data-lucide="phone"></i></a>
           <a href="https://wa.me/2${w.phone}" target="_blank" rel="noopener" class="action-circle wa" title="واتساب"><i data-lucide="message-circle"></i></a>
+          ${
+            isAdmin && hasValidId
+              ? `<button type="button" class="btn-icon-edit user-edit-worker-btn" data-id="${w.id}" title="تعديل"><i data-lucide="pencil"></i> تعديل</button>
+                 <button type="button" class="btn-icon-delete user-delete-worker-btn" data-id="${w.id}" title="حذف"><i data-lucide="trash-2"></i> حذف</button>`
+              : ""
+          }
         </div>
       </div>
-    `
+    `;
+        }
       )
       .join("");
+
+    if (isAdmin) {
+      list.querySelectorAll(".user-edit-worker-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const w = state.workers.find((item) => String(item.id) === String(btn.dataset.id));
+          if (!w) return;
+          openAdminWorkersTab(w);
+        });
+      });
+
+      list.querySelectorAll(".user-delete-worker-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const targetId = btn.dataset.id;
+          if (!targetId || String(targetId).startsWith("csv_")) return;
+          if (!window.confirm("هل أنت متأكد من حذف هذا العامل؟")) return;
+          const sb = getSb();
+          if (!sb) return;
+          const { error } = await sb.from("workers").delete().eq("id", targetId);
+          if (error) {
+            showToast("تعذر حذف العامل: " + error.message, "error");
+            return;
+          }
+          showToast("تم حذف العامل بنجاح", "success");
+          await loadSupabaseTables();
+        });
+      });
+    }
+
     refreshIcons();
   }
 
@@ -823,7 +1078,9 @@
   }
 
   function initContactForm() {
-    document.getElementById("contactReportForm").addEventListener("submit", (e) => {
+    const form = document.getElementById("contactReportForm");
+    if (!form) return;
+    form.addEventListener("submit", (e) => {
       e.preventDefault();
       state.contact_messages.push({
         id: "msg_" + Date.now(),
@@ -914,80 +1171,7 @@
   }
 
   async function loadCsvData() {
-    // 1. Blood donors CSV
-    const bloodText = await fetchCsvText(["./data/blood_donors.csv"]);
-    if (bloodText) {
-      const rows = parseCSV(bloodText);
-      if (rows.length > 1) {
-        const headers = rows[0].map(normHeader);
-        const nameIdx = headers.findIndex((h) => h.includes("name") || h.includes("الاسم"));
-        const typeIdx = headers.findIndex((h) => h.includes("فصيل") || h.includes("blood"));
-        const ageIdx = headers.findIndex((h) => h.includes("السن") || h.includes("age"));
-        const phoneIdx = headers.findIndex((h) => h.includes("هاتف") || h.includes("phone"));
-
-        state.blood_donors = rows
-          .slice(1)
-          .map((r, idx) => ({
-            id: "csv_b_" + idx,
-            name: r[nameIdx >= 0 ? nameIdx : 2] || "",
-            blood_type: (r[typeIdx >= 0 ? typeIdx : 3] || "").toUpperCase(),
-            age: r[ageIdx >= 0 ? ageIdx : 4] || "",
-            phone: r[phoneIdx >= 0 ? phoneIdx : 5] || "",
-          }))
-          .filter((d) => d.name && d.blood_type);
-        renderBloodDonors();
-      }
-    }
-
-    // 2. Workers CSV
-    const workersText = await fetchCsvText(["./data/workers.csv"]);
-    if (workersText) {
-      const rows = parseCSV(workersText);
-      if (rows.length > 1) {
-        const headers = rows[0].map(normHeader);
-        const nameIdx = headers.findIndex((h) => h.includes("الاسم") || h.includes("name"));
-        const catIdx = headers.findIndex((h) => h.includes("المهنة") || h.includes("category"));
-        const phoneIdx = headers.findIndex((h) => h.includes("الهاتف") || h.includes("phone"));
-        const notesIdx = headers.findIndex((h) => h.includes("ملاحظ") || h.includes("notes"));
-
-        state.workers = rows
-          .slice(1)
-          .map((r, idx) => ({
-            id: "csv_w_" + idx,
-            name: r[nameIdx >= 0 ? nameIdx : 0] || "",
-            category: r[catIdx >= 0 ? catIdx : 1] || "",
-            phone: r[phoneIdx >= 0 ? phoneIdx : 2] || "",
-            notes: r[notesIdx >= 0 ? notesIdx : 3] || "",
-          }))
-          .filter((w) => w.name);
-        renderWorkers();
-      }
-    }
-
-    // 3. Pharmacies CSV
-    const pharmaciesText = await fetchCsvText(["./data/pharmacies.csv"]);
-    if (pharmaciesText) {
-      const rows = parseCSV(pharmaciesText);
-      if (rows.length > 1) {
-        const headers = rows[0].map(normHeader);
-        const nameIdx = headers.findIndex((h) => h.includes("اسم") || h.includes("name"));
-        const openIdx = headers.findIndex((h) => h.includes("فتح") || h.includes("open"));
-        const closeIdx = headers.findIndex((h) => h.includes("غلق") || h.includes("close"));
-        const phoneIdx = headers.findIndex((h) => h.includes("رقم") || h.includes("هاتف") || h.includes("phone"));
-
-        state.pharmacies = rows
-          .slice(1)
-          .map((r, idx) => ({
-            id: "csv_p_" + idx,
-            name: r[nameIdx >= 0 ? nameIdx : 0] || "",
-            open_time: r[openIdx >= 0 ? openIdx : 1] || "",
-            close_time: r[closeIdx >= 0 ? closeIdx : 2] || "",
-            phone: r[phoneIdx >= 0 ? phoneIdx : 3] || "",
-          }))
-          .filter((p) => p.name);
-        renderPharmacies();
-      }
-    }
+    // CSV fallback disabled for Supabase-backed sections
   }
 
   // ==================== SUPABASE AUTH & DATA ====================
@@ -1013,9 +1197,15 @@
       authBtn.classList.toggle("logged-in", isLoggedIn);
       authBtn.title = isLoggedIn ? `حسابي (${currentUser.email})` : "تسجيل الدخول";
     }
-    if (headerLogoutBtn) {
-      headerLogoutBtn.classList.toggle("hidden", !isLoggedIn);
+    const workersAddBtn = document.getElementById("workersAdminAddBtn");
+    if (workersAddBtn) {
+      workersAddBtn.classList.toggle("hidden", !isAdmin);
     }
+    const viewsBadge = document.getElementById("adminViewsBadge");
+    if (viewsBadge) {
+      viewsBadge.classList.toggle("hidden", !isAdmin);
+    }
+    renderWorkers();
 
     // Strictly hide admin controls for non-admins (User View only)
     if (headerAdminBtn) headerAdminBtn.classList.toggle("hidden", !isAdmin);
@@ -1023,6 +1213,9 @@
 
     if (isAdmin) {
       renderAdminFaresCrud();
+      renderAdminBloodCrud();
+      renderAdminPharmaciesCrud();
+      renderAdminWorkersCrud();
       renderAdminAnnouncement();
       renderAdminAmbulance();
     } else {
@@ -1078,14 +1271,51 @@
     refreshIcons();
   }
 
+  async function trackAndLoadSiteViews() {
+    const sb = getSb();
+    if (!sb) return;
+    try {
+      const { data, error } = await sb
+        .from("site_stats")
+        .select("id, views_count")
+        .eq("id", 1)
+        .maybeSingle();
+
+      if (error || !data) return;
+
+      let currentViews = Number(data.views_count || 0);
+      if (!sessionStorage.getItem("fisha_view_counted")) {
+        const nextViews = currentViews + 1;
+        const { error: upErr } = await sb
+          .from("site_stats")
+          .update({ views_count: nextViews })
+          .eq("id", 1);
+        if (!upErr) {
+          currentViews = nextViews;
+          sessionStorage.setItem("fisha_view_counted", "1");
+        }
+      }
+
+      const badge = document.getElementById("adminViewsBadge");
+      const countEl = document.getElementById("adminViewsCount");
+      if (countEl) countEl.textContent = currentViews.toLocaleString("ar-EG");
+      if (badge) badge.classList.toggle("hidden", currentUserRole !== "admin");
+    } catch {
+      // Ignore if site_stats table is not configured yet
+    }
+  }
+
   async function loadSupabaseTables() {
     const sb = getSb();
     if (!sb) return;
     try {
-      const [faresRes, annRes, ambRes] = await Promise.all([
+      const [faresRes, annRes, ambRes, bloodRes, pharmRes, workersRes] = await Promise.all([
         sb.from("fares").select("*"),
         sb.from("site_announcements").select("*").limit(1).maybeSingle(),
         sb.from("ambulance_status").select("*").order("id", { ascending: true }).limit(1).maybeSingle(),
+        sb.from("blood_donors").select("*").order("id", { ascending: false }),
+        sb.from("pharmacies").select("*").order("id", { ascending: false }),
+        sb.from("workers").select("*").order("id", { ascending: false }),
       ]);
 
       if (!faresRes.error && Array.isArray(faresRes.data)) {
@@ -1124,6 +1354,31 @@
           console.warn("ambulance_status: no row found in table");
         }
       }
+
+      if (!bloodRes.error && Array.isArray(bloodRes.data)) {
+        state.blood_donors = bloodRes.data;
+        renderBloodDonors();
+        if (currentUserRole === "admin") renderAdminBloodCrud();
+      } else if (bloodRes.error) {
+        console.warn("blood_donors load error:", bloodRes.error.message);
+      }
+
+      if (!pharmRes.error && Array.isArray(pharmRes.data)) {
+        state.pharmacies = pharmRes.data;
+        renderPharmacies();
+        if (currentUserRole === "admin") renderAdminPharmaciesCrud();
+      } else if (pharmRes.error) {
+        console.warn("pharmacies load error:", pharmRes.error.message);
+      }
+
+      if (!workersRes.error && Array.isArray(workersRes.data)) {
+        state.workers = workersRes.data;
+      } else {
+        state.workers = [];
+        if (workersRes.error) console.warn("workers load error:", workersRes.error.message);
+      }
+      renderWorkers();
+      if (currentUserRole === "admin") renderAdminWorkersCrud();
     } catch (err) {
       console.warn("Supabase fetch failed:", err);
     }
@@ -1269,6 +1524,109 @@
     refreshIcons();
   }
 
+  function openAdminWorkersTab(workerToEdit = null) {
+    if (currentUserRole !== "admin") return;
+    switchTab("admin");
+    const workersTabBtn = document.querySelector('#adminTabs .seg-btn[data-admintab="workers"]');
+    if (workersTabBtn) workersTabBtn.click();
+    if (workerToEdit) {
+      editingWorkerId = workerToEdit.id;
+      document.getElementById("adminWorkerName").value = workerToEdit.name || "";
+      document.getElementById("adminWorkerProfession").value = workerToEdit.profession || "";
+      document.getElementById("adminWorkerPhone").value = workerToEdit.phone || "";
+      document.getElementById("adminWorkerNotes").value = workerToEdit.notes || "";
+      document.getElementById("adminWorkerFormTitle").textContent = "تعديل بيانات العامل";
+      document.getElementById("adminWorkerSubmitBtn").textContent = "حفظ التعديل";
+      document.getElementById("adminWorkerCancelBtn").classList.remove("hidden");
+    } else {
+      resetWorkerForm();
+    }
+  }
+
+  function resetWorkerForm() {
+    editingWorkerId = null;
+    const form = document.getElementById("adminWorkerForm");
+    if (form) form.reset();
+    const title = document.getElementById("adminWorkerFormTitle");
+    if (title) title.textContent = "إضافة عامل / مهني جديد";
+    const btn = document.getElementById("adminWorkerSubmitBtn");
+    if (btn) btn.textContent = "إضافة عامل";
+    const cancelBtn = document.getElementById("adminWorkerCancelBtn");
+    if (cancelBtn) cancelBtn.classList.add("hidden");
+  }
+
+  function renderAdminWorkersCrud() {
+    const wrap = document.getElementById("adminWorkersCrudList");
+    if (!wrap) return;
+    if (!state.workers.length) {
+      wrap.innerHTML = `<p class="helper-text">لا توجد بيانات للعرض</p>`;
+      return;
+    }
+    wrap.innerHTML = state.workers
+      .map((w) => {
+        const hasValidId = w.id !== undefined && w.id !== null && !String(w.id).startsWith("csv_");
+        return `
+      <div class="admin-crud-item">
+        <div class="admin-crud-item-info">
+          <strong>${w.name}</strong>
+          <span>${w.profession || ""}${w.phone ? " • " + w.phone : ""}${w.notes ? " • " + w.notes : ""}</span>
+        </div>
+        ${
+          hasValidId && currentUserRole === "admin"
+            ? `<div class="admin-item-actions">
+          <button type="button" class="btn-icon-edit edit-worker-btn" data-id="${w.id}" title="تعديل"><i data-lucide="pencil"></i> تعديل</button>
+          <button type="button" class="btn-icon-delete delete-worker-btn" data-id="${w.id}" title="حذف"><i data-lucide="trash-2"></i> حذف</button>
+        </div>`
+            : ""
+        }
+      </div>
+    `;
+      })
+      .join("");
+
+    wrap.querySelectorAll(".edit-worker-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (currentUserRole !== "admin") return;
+        const w = state.workers.find((item) => String(item.id) === String(btn.dataset.id));
+        if (!w) {
+          showToast("تعذر العثور على بيانات العامل", "error");
+          return;
+        }
+        editingWorkerId = w.id;
+        document.getElementById("adminWorkerName").value = w.name || "";
+        document.getElementById("adminWorkerProfession").value = w.profession || "";
+        document.getElementById("adminWorkerPhone").value = w.phone || "";
+        document.getElementById("adminWorkerNotes").value = w.notes || "";
+        document.getElementById("adminWorkerFormTitle").textContent = "تعديل بيانات العامل";
+        document.getElementById("adminWorkerSubmitBtn").textContent = "حفظ التعديل";
+        document.getElementById("adminWorkerCancelBtn").classList.remove("hidden");
+      });
+    });
+
+    wrap.querySelectorAll(".delete-worker-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        if (currentUserRole !== "admin") return;
+        const targetId = btn.dataset.id;
+        if (!targetId || String(targetId).startsWith("csv_")) {
+          showToast("معرّف العامل غير صالح للحذف", "error");
+          return;
+        }
+        if (!window.confirm("هل أنت متأكد من حذف هذا العامل؟")) return;
+        const sb = getSb();
+        if (!sb) return;
+        const { error } = await sb.from("workers").delete().eq("id", targetId);
+        if (error) {
+          showToast("تعذر حذف العامل: " + error.message, "error");
+          return;
+        }
+        showToast("تم حذف العامل بنجاح", "success");
+        await loadSupabaseTables();
+      });
+    });
+
+    refreshIcons();
+  }
+
   function renderAdminDonations() {
     const wrap = document.getElementById("adminDonationsList");
     if (!wrap) return;
@@ -1388,6 +1746,225 @@
     document.getElementById("adminFareCancelBtn").classList.add("hidden");
   }
 
+  function resetBloodForm() {
+    editingBloodId = null;
+    const form = document.getElementById("adminBloodForm");
+    if (form) form.reset();
+    const title = document.getElementById("adminBloodFormTitle");
+    if (title) title.textContent = "إضافة متبرع بالدم";
+    const btn = document.getElementById("adminBloodSubmitBtn");
+    if (btn) btn.textContent = "إضافة متبرع";
+    const cancelBtn = document.getElementById("adminBloodCancelBtn");
+    if (cancelBtn) cancelBtn.classList.add("hidden");
+  }
+
+  function renderAdminBloodCrud() {
+    const wrap = document.getElementById("adminBloodCrudList");
+    if (!wrap) return;
+    if (!state.blood_donors.length) {
+      wrap.innerHTML = `<p class="helper-text">لا يوجد متبرعون مسجلون حاليًا.</p>`;
+      return;
+    }
+    wrap.innerHTML = state.blood_donors
+      .map((d) => {
+        const displayName = d.name || "";
+        const normType = normalizeBloodType(d.blood_type);
+        const hasValidId = d.id && isValidUuid(String(d.id));
+        const metaParts = [];
+        if (d.age) metaParts.push(`${d.age} سنة`);
+        if (d.phone) metaParts.push(d.phone);
+        return `
+      <div class="admin-crud-item">
+        <div class="admin-crud-item-info">
+          <strong>${displayName} <span class="blood-badge" style="font-size:0.72rem;padding:2px 7px;margin-inline-start:6px;">${normType}</span></strong>
+          <span>${metaParts.join(" • ")}</span>
+        </div>
+        ${
+          hasValidId
+            ? `<div class="admin-item-actions">
+          <button type="button" class="btn-icon-edit edit-blood-btn" data-id="${d.id}" title="تعديل"><i data-lucide="pencil"></i> تعديل</button>
+          <button type="button" class="btn-icon-delete delete-blood-btn" data-id="${d.id}" title="حذف"><i data-lucide="trash-2"></i> حذف</button>
+        </div>`
+            : ""
+        }
+      </div>
+    `;
+      })
+      .join("");
+
+    wrap.querySelectorAll(".edit-blood-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const d = state.blood_donors.find((item) => String(item.id) === String(btn.dataset.id));
+        if (!d || !isValidUuid(String(d.id))) {
+          showToast("معرّف المتبرع غير صالح للتعديل", "error");
+          return;
+        }
+        editingBloodId = d.id;
+        document.getElementById("adminBloodName").value = d.name || "";
+        document.getElementById("adminBloodAge").value = d.age || "";
+        document.getElementById("adminBloodType").value = normalizeBloodType(d.blood_type);
+        document.getElementById("adminBloodPhone").value = d.phone || "";
+        document.getElementById("adminBloodFormTitle").textContent = "تعديل بيانات متبرع";
+        document.getElementById("adminBloodSubmitBtn").textContent = "حفظ التعديل";
+        document.getElementById("adminBloodCancelBtn").classList.remove("hidden");
+      });
+    });
+
+    wrap.querySelectorAll(".delete-blood-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        if (currentUserRole !== "admin") return;
+        const targetId = btn.dataset.id;
+        if (!isValidUuid(String(targetId))) {
+          showToast("معرّف المتبرع غير صالح للحذف", "error");
+          return;
+        }
+        const sb = getSb();
+        if (!sb) return;
+        const { error } = await sb.from("blood_donors").delete().eq("id", targetId);
+        if (error) {
+          showToast("تعذر حذف المتبرع: " + error.message, "error");
+          return;
+        }
+        showToast("تم حذف المتبرع بنجاح", "success");
+        await loadSupabaseTables();
+      });
+    });
+
+    refreshIcons();
+  }
+
+  function togglePharmacyHoursFields(is24h) {
+    const wrap = document.getElementById("adminPharmacyHoursWrap");
+    const openInput = document.getElementById("adminPharmacyOpenTime");
+    const closeInput = document.getElementById("adminPharmacyCloseTime");
+    if (!wrap || !openInput || !closeInput) return;
+    wrap.classList.toggle("hidden", is24h);
+    openInput.disabled = is24h;
+    closeInput.disabled = is24h;
+    openInput.required = !is24h;
+    closeInput.required = !is24h;
+  }
+
+  function resetPharmacyForm() {
+    editingPharmacyId = null;
+    const form = document.getElementById("adminPharmacyForm");
+    if (form) form.reset();
+    togglePharmacyHoursFields(false);
+    const title = document.getElementById("adminPharmacyFormTitle");
+    if (title) title.textContent = "إضافة صيدلية جديدة";
+    const btn = document.getElementById("adminPharmacySubmitBtn");
+    if (btn) btn.textContent = "إضافة صيدلية";
+    const cancelBtn = document.getElementById("adminPharmacyCancelBtn");
+    if (cancelBtn) cancelBtn.classList.add("hidden");
+  }
+
+  function isValidUuid(val) {
+    return typeof val === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(val.trim());
+  }
+
+  function renderAdminPharmaciesCrud() {
+    const wrap = document.getElementById("adminPharmaciesCrudList");
+    if (!wrap) return;
+    if (!state.pharmacies.length) {
+      wrap.innerHTML = `<p class="helper-text">لا توجد صيدليات مضافة بعد.</p>`;
+      return;
+    }
+    wrap.innerHTML = state.pharmacies
+      .map((p) => {
+        const is24h = p.is_24h === true || p.is_24h === "true";
+        const isCsv = !p.id || String(p.id).startsWith("csv_") || !isValidUuid(String(p.id));
+        const cleanAddress = typeof p.address === "string" ? p.address.trim() : "";
+        return `
+      <div class="admin-crud-item">
+        <div class="admin-crud-item-info">
+          <strong>${p.name}${is24h ? ' <span class="badge-pill badge-success" style="font-size:0.68rem;padding:2px 7px;margin-inline-start:6px;">24 ساعة</span>' : ""}</strong>
+          <span>${p.phone || ""}${cleanAddress ? " • " + cleanAddress : ""}</span>
+        </div>
+        ${
+          !isCsv
+            ? `<div class="admin-item-actions">
+          <button type="button" class="btn-icon-edit edit-pharmacy-btn" data-id="${p.id}" title="تعديل"><i data-lucide="pencil"></i> تعديل</button>
+          <button type="button" class="btn-icon-delete delete-pharmacy-btn" data-id="${p.id}" title="حذف"><i data-lucide="trash-2"></i> حذف</button>
+        </div>`
+            : `<div class="admin-item-actions" style="align-items:center;gap:6px;">
+          <span class="helper-text" style="font-size:0.72rem;">من ملف CSV (للعرض فقط)</span>
+          <button type="button" class="btn-outline-sm migrate-pharmacy-btn" data-name="${encodeURIComponent(p.name || "")}" data-phone="${encodeURIComponent(p.phone || "")}" data-address="${encodeURIComponent(p.address || "")}" data-open="${encodeURIComponent(p.open_time || "")}" data-close="${encodeURIComponent(p.close_time || "")}" data-is24h="${is24h}">نقل إلى قاعدة البيانات</button>
+        </div>`
+        }
+      </div>
+    `;
+      })
+      .join("");
+
+    wrap.querySelectorAll(".migrate-pharmacy-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        if (currentUserRole !== "admin") return;
+        const sb = getSb();
+        if (!sb) return;
+        const is24h = btn.dataset.is24h === "true";
+        const payload = {
+          name: decodeURIComponent(btn.dataset.name),
+          phone: decodeURIComponent(btn.dataset.phone),
+          address: decodeURIComponent(btn.dataset.address) || "فيشا بنا",
+          is_24h: is24h,
+          open_time: is24h ? null : decodeURIComponent(btn.dataset.open) || null,
+          close_time: is24h ? null : decodeURIComponent(btn.dataset.close) || null,
+        };
+        const { error } = await sb.from("pharmacies").insert(payload);
+        if (error) {
+          showToast("تعذر نقل الصيدلية إلى قاعدة البيانات: " + error.message, "error");
+          return;
+        }
+        showToast("تم نقل الصيدلية إلى قاعدة البيانات بنجاح", "success");
+        await loadSupabaseTables();
+      });
+    });
+
+    wrap.querySelectorAll(".edit-pharmacy-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const p = state.pharmacies.find((item) => String(item.id) === String(btn.dataset.id));
+        if (!p || !isValidUuid(String(p.id))) {
+          showToast("لا يمكن تعديل هذا السجل لأنه غير محفوظ في قاعدة البيانات", "error");
+          return;
+        }
+        editingPharmacyId = p.id;
+        document.getElementById("adminPharmacyName").value = p.name || "";
+        document.getElementById("adminPharmacyPhone").value = p.phone || "";
+        document.getElementById("adminPharmacyAddress").value = p.address || "";
+        const is24h = p.is_24h === true || p.is_24h === "true";
+        document.getElementById("adminPharmacy24h").checked = is24h;
+        document.getElementById("adminPharmacyOpenTime").value = p.open_time ? String(p.open_time).slice(0, 5) : "";
+        document.getElementById("adminPharmacyCloseTime").value = p.close_time ? String(p.close_time).slice(0, 5) : "";
+        togglePharmacyHoursFields(is24h);
+        document.getElementById("adminPharmacyFormTitle").textContent = "تعديل بيانات الصيدلية";
+        document.getElementById("adminPharmacySubmitBtn").textContent = "حفظ التعديل";
+        document.getElementById("adminPharmacyCancelBtn").classList.remove("hidden");
+      });
+    });
+
+    wrap.querySelectorAll(".delete-pharmacy-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        if (currentUserRole !== "admin") return;
+        const targetId = btn.dataset.id;
+        if (!isValidUuid(String(targetId))) {
+          showToast("لا يمكن حذف سجل من ملف CSV الاحتياطي", "error");
+          return;
+        }
+        const sb = getSb();
+        if (!sb) return;
+        const { error } = await sb.from("pharmacies").delete().eq("id", targetId);
+        if (error) {
+          showToast("تعذر حذف الصيدلية: " + error.message, "error");
+          return;
+        }
+        showToast("تم حذف الصيدلية بنجاح", "success");
+        await loadSupabaseTables();
+      });
+    });
+
+    refreshIcons();
+  }
+
   function initAdminCrud() {
     document.querySelectorAll("#adminTabs .seg-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -1402,7 +1979,112 @@
       });
     });
 
+    document.getElementById("workersAdminAddBtn")?.addEventListener("click", () => {
+      openAdminWorkersTab(null);
+    });
+
     document.getElementById("adminFareCancelBtn").addEventListener("click", resetFareForm);
+    document.getElementById("adminBloodCancelBtn")?.addEventListener("click", resetBloodForm);
+    document.getElementById("adminPharmacyCancelBtn")?.addEventListener("click", resetPharmacyForm);
+    document.getElementById("adminWorkerCancelBtn")?.addEventListener("click", resetWorkerForm);
+
+    document.getElementById("adminWorkerForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (currentUserRole !== "admin") return;
+      const sb = getSb();
+      if (!sb) return;
+
+      const notesVal = document.getElementById("adminWorkerNotes").value.trim();
+      const payload = {
+        name: document.getElementById("adminWorkerName").value.trim(),
+        profession: document.getElementById("adminWorkerProfession").value.trim(),
+        phone: document.getElementById("adminWorkerPhone").value.trim(),
+        notes: notesVal || null,
+      };
+
+      const { error } = editingWorkerId
+        ? await sb.from("workers").update(payload).eq("id", editingWorkerId)
+        : await sb.from("workers").insert(payload);
+
+      if (error) {
+        showToast("تعذر حفظ بيانات العامل: " + error.message, "error");
+        return;
+      }
+      showToast(editingWorkerId ? "تم تحديث بيانات العامل" : "تمت إضافة العامل بنجاح", "success");
+      resetWorkerForm();
+      await loadSupabaseTables();
+    });
+
+    document.getElementById("adminBloodForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (currentUserRole !== "admin") return;
+      const sb = getSb();
+      if (!sb) return;
+
+      const ageVal = document.getElementById("adminBloodAge").value.trim();
+      const payload = {
+        name: document.getElementById("adminBloodName").value.trim(),
+        age: ageVal ? Number(ageVal) : null,
+        blood_type: normalizeBloodType(document.getElementById("adminBloodType").value),
+        phone: document.getElementById("adminBloodPhone").value.trim(),
+      };
+
+      if (editingBloodId && !isValidUuid(String(editingBloodId))) {
+        showToast("معرّف المتبرع غير صالح للتعديل في قاعدة البيانات", "error");
+        return;
+      }
+
+      const { error } = editingBloodId
+        ? await sb.from("blood_donors").update(payload).eq("id", editingBloodId)
+        : await sb.from("blood_donors").insert(payload);
+
+      if (error) {
+        showToast("تعذر حفظ بيانات المتبرع: " + error.message, "error");
+        return;
+      }
+      showToast(editingBloodId ? "تم تحديث بيانات المتبرع" : "تمت إضافة المتبرع بنجاح", "success");
+      resetBloodForm();
+      await loadSupabaseTables();
+    });
+
+    document.getElementById("adminPharmacy24h")?.addEventListener("change", (e) => {
+      togglePharmacyHoursFields(e.target.checked);
+    });
+
+    document.getElementById("adminPharmacyForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (currentUserRole !== "admin") return;
+      const sb = getSb();
+      if (!sb) return;
+
+      const is24h = document.getElementById("adminPharmacy24h").checked;
+      const addressVal = document.getElementById("adminPharmacyAddress").value.trim();
+      const payload = {
+        name: document.getElementById("adminPharmacyName").value.trim(),
+        phone: document.getElementById("adminPharmacyPhone").value.trim(),
+        address: addressVal || null,
+        is_24h: is24h,
+        open_time: is24h ? null : document.getElementById("adminPharmacyOpenTime").value || null,
+        close_time: is24h ? null : document.getElementById("adminPharmacyCloseTime").value || null,
+      };
+
+      if (editingPharmacyId && !isValidUuid(String(editingPharmacyId))) {
+        showToast("معرّف الصيدلية غير صالح للتعديل في قاعدة البيانات", "error");
+        return;
+      }
+
+      const { error } = editingPharmacyId
+        ? await sb.from("pharmacies").update(payload).eq("id", editingPharmacyId)
+        : await sb.from("pharmacies").insert(payload);
+
+      if (error) {
+        showToast("تعذر حفظ بيانات الصيدلية: " + error.message, "error");
+        return;
+      }
+      showToast(editingPharmacyId ? "تم تحديث بيانات الصيدلية" : "تمت إضافة الصيدلية بنجاح", "success");
+      resetPharmacyForm();
+      await loadSupabaseTables();
+    });
 
     document.getElementById("adminFareForm").addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -1514,6 +2196,9 @@
         return;
       }
       renderAdminFaresCrud();
+      renderAdminBloodCrud();
+      renderAdminPharmaciesCrud();
+      renderAdminWorkersCrud();
       renderAdminAnnouncement();
       renderAdminAmbulance();
       switchTab("admin");
@@ -1552,9 +2237,11 @@
     initAuth();
     loadCsvData();
     loadSupabaseTables();
+    trackAndLoadSiteViews();
 
     updateClockAndPrayers();
     setInterval(updateClockAndPrayers, 1000);
+    setInterval(renderPharmacies, 60000);
     refreshIcons();
   }
 
