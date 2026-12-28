@@ -264,8 +264,62 @@
         <div id="sub-health-blood" class="subtab-view">
           <div class="glass-card">
             <div class="card-title-row">
-              <h3><i data-lucide="droplet"></i> كشوفات فصائل الدم</h3>
+              <button type="button" id="toggleUserBloodFormBtn" class="btn-add-donor">
+                <i data-lucide="user-plus"></i>
+                <span>إضافة متبرع</span>
+              </button>
             </div>
+
+            <!-- Live Blood Donor Stats (Total & Age Ranges) -->
+            <div id="bloodStatsPanel" class="blood-stats-panel">
+              <!-- Rendered dynamically -->
+            </div>
+
+            <!-- Self / Family Donor Add & Edit Form -->
+            <div id="userBloodFormWrap" class="user-blood-form-card hidden">
+              <div class="user-blood-form-head">
+                <h4 id="userBloodFormTitle"><i data-lucide="user-plus"></i> تسجيل متبرع جديد</h4>
+                <button type="button" id="closeUserBloodFormBtn" class="close-mini-btn" aria-label="إغلاق">
+                  <i data-lucide="x"></i>
+                </button>
+              </div>
+              <p class="helper-text user-blood-hint" id="userBloodFormHint">
+                يمكنك تسجيل نفسك أو أفراد عائلتك (والدك، أخيك...) واحدًا تلو الآخر. يمكنك تعديل أو حذف الأسماء التي أضفتها فقط.
+              </p>
+              <form id="userBloodForm" class="admin-crud-form">
+                <div class="admin-crud-grid">
+                  <input type="text" id="userBloodName" placeholder="الاسم الكامل" required />
+                  <input type="number" id="userBloodAge" placeholder="السن" min="16" max="80" required />
+                  <select id="userBloodType" required>
+                    <option value="">اختر الفصيلة</option>
+                    <option value="A+">A+</option>
+                    <option value="A-">A-</option>
+                    <option value="B+">B+</option>
+                    <option value="B-">B-</option>
+                    <option value="AB+">AB+</option>
+                    <option value="AB-">AB-</option>
+                    <option value="O+">O+</option>
+                    <option value="O-">O-</option>
+                  </select>
+                  <input type="tel" id="userBloodPhone" placeholder="رقم التليفون" required />
+                </div>
+                <div class="admin-form-btns">
+                  <button type="submit" class="btn-primary" id="userBloodSubmitBtn">
+                    <i data-lucide="plus-circle"></i> إضافة للقائمة
+                  </button>
+                  <button type="button" class="btn-outline-sm hidden" id="userBloodCancelEditBtn">إلغاء التعديل</button>
+                </div>
+              </form>
+            </div>
+
+            <!-- Scope Toggle: All vs My Added Names -->
+            <div class="blood-scope-tabs" id="bloodScopeTabs">
+              <button type="button" class="scope-chip active" data-scope="all">الكل</button>
+              <button type="button" class="scope-chip" data-scope="mine">
+                إضافاتي <span id="myDonorsCountBadge" class="scope-count">0</span>
+              </button>
+            </div>
+
             <div class="search-box">
               <i data-lucide="search"></i>
               <input type="text" id="bloodSearchInput" placeholder="ابحث بالاسم..." />
@@ -559,6 +613,9 @@
 
         <!-- Admin Tab: Blood Donors -->
         <div id="adminTab-blood" class="admin-tab-pane hidden">
+          <div id="adminBloodStatsPanel" class="blood-stats-panel glass-card">
+            <!-- Rendered dynamically -->
+          </div>
           <form id="adminBloodForm" class="glass-card admin-crud-form">
             <h4 id="adminBloodFormTitle">إضافة متبرع بالدم</h4>
             <div class="admin-crud-grid">
