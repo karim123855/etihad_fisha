@@ -1,0 +1,2525 @@
+(function () {
+  const STORAGE_KEY = "fisha_bana_mvp_v1";
+  // ضع إيميل الأدمن هنا لفتح لوحة الإدارة عند تسجيل الدخول به
+  const ADMIN_EMAIL = "kmr762038@gmail.com";
+
+  function loadState() {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        return {
+          ...structuredClone(DEFAULT_APP_DATA),
+          ...parsed,
+          app_settings: {
+            ...DEFAULT_APP_DATA.app_settings,
+            ...(parsed.app_settings || {}),
+            initiative_name: DEFAULT_APP_DATA.app_settings.initiative_name,
+            logo_url: DEFAULT_APP_DATA.app_settings.logo_url,
+            about_us_text: DEFAULT_APP_DATA.app_settings.about_us_text,
+            vodafone_cash_number: DEFAULT_APP_DATA.app_settings.vodafone_cash_number,
+            instapay_handle: DEFAULT_APP_DATA.app_settings.instapay_handle,
+            contact_phone: DEFAULT_APP_DATA.app_settings.contact_phone,
+            whatsapp_number: DEFAULT_APP_DATA.app_settings.whatsapp_number,
+            facebook_url: DEFAULT_APP_DATA.app_settings.facebook_url,
+          },
+        };
+      }
+    } catch (err) {
+      console.warn("Could not read localStorage:", err);
+    }
+    return structuredClone(DEFAULT_APP_DATA);
+  }
+
+  let state = loadState();
+  let adhkarCounts = {}; // { id: count }
+  let currentAdhkarCat = "after_prayer";
+  let currentBloodFilter = "ALL";
+  let currentBloodScope = "all"; // "all" | "mine"
+  let currentWorkerCat = "ALL";
+  let lastNotifiedPrayerKey = "";
+  let currentUser = null;
+  let currentUserRole = null; // "admin" | "user" | null
+  let lastAppliedSessionKey = undefined;
+  let editingFareId = null;
+  let editingBloodId = null;
+  let editingUserBloodId = null;
+  let editingPharmacyId = null;
+  let editingWorkerId = null;
+  let announcementData = {
+    id: null,
+    text: "",
+    is_active: false,
+  };
+  let ambulanceStatus = {
+    id: 1,
+    is_available: true,
+    note: "",
+  };
+
+  function saveState() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (err) {
+      console.warn("Could not save localStorage:", err);
+    }
+  }
+
+  // ==================== UTILITIES ====================
+  function showToast(message, type = "info") {
+    const container = document.getElementById("toastContainer");
+    const toast = document.createElement("div");
+    toast.className = `toast ${type}`;
+    toast.textContent = message;
+    container.appendChild(toast);
+    setTimeout(() => toast.remove(), 3200);
+  }
+
+  let iconRefreshRaf = null;
+  function refreshIcons() {
+    if (iconRefreshRaf) return;
+    iconRefreshRaf = requestAnimationFrame(() => {
+      iconRefreshRaf = null;
+      if (window.lucide && typeof window.lucide.createIcons === "function") {
+        window.lucide.createIcons();
+      }
+    });
+  }
+
+  function debounce(fn, wait = 120) {
+    let timer = null;
+    return function (...args) {
+      clearTimeout(timer);
+      timer = setTimeout(() => fn.apply(this, args), wait);
+    };
+  }
+
+  function addMinutesToTime(hhmm, offsetMin) {
+    const [h, m] = hhmm.split(":").map(Number);
+    const total = (h * 60 + m + offsetMin + 1440) % 1440;
+    const nh = String(Math.floor(total / 60)).padStart(2, "0");
+    const nm = String(total % 60).padStart(2, "0");
+    return `${nh}:${nm}`;
+  }
+
+  function formatTime12(hhmm) {
+    const [h, m] = hhmm.split(":").map(Number);
+    const period = h >= 12 ? "م" : "ص";
+    const h12 = h % 12 || 12;
+    return `${h12}:${String(m).padStart(2, "0")} ${period}`;
+  }
+
+  function getCairoPrayerTimesMap(date = new Date()) {
+    const { dateKey } = getCairoTimeParts(date);
+    const [y0, m0, d0] = dateKey.split("-").map(Number);
+
+    // Detect Africa/Cairo UTC offset (handles standard +2 and DST +3 automatically)
+    const utcNoon = new Date(Date.UTC(y0, m0 - 1, d0, 12, 0, 0));
+    const cairoAtNoon = getCairoTimeParts(utcNoon);
+    const tzOffset = cairoAtNoon.h24 - 12;
+
+    // Cairo coordinates & Egyptian General Authority of Survey angles (Fajr 19.5°, Isha 17.5°)
+    const lat = 30.0444;
+    const lng = 31.2357;
+    const rad = Math.PI / 180;
+    const deg = 180 / Math.PI;
+
+    let year = y0;
+    let month = m0;
+    if (month <= 2) {
+      year -= 1;
+      month += 12;
+    }
+    const A = Math.floor(year / 100);
+    const B = 2 - A + Math.floor(A / 4);
+    const jd = Math.floor(365.25 * (year + 4716)) + Math.floor(30.6001 * (month + 1)) + d0 + B - 1524.5;
+
+    const D = jd + 0.5 - lng / 360 - 2451545.0;
+    const g = ((357.529 + 0.98560028 * D) % 360) * rad;
+    const q = (280.459 + 0.98564736 * D) % 360;
+    const L = ((q + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)) % 360) * rad;
+    const e = (23.439 - 0.00000036 * D) * rad;
+
+    let RA = (Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L)) * deg) / 15;
+    RA = ((RA % 24) + 24) % 24;
+    const decl = Math.asin(Math.sin(e) * Math.sin(L)) * deg;
+    let eqt = q / 15 - RA;
+    if (eqt > 12) eqt -= 24;
+    if (eqt < -12) eqt += 24;
+
+    const hourAngle = (angleDeg) => {
+      const cosHa =
+        (Math.sin(angleDeg * rad) - Math.sin(lat * rad) * Math.sin(decl * rad)) /
+        (Math.cos(lat * rad) * Math.cos(decl * rad));
+      const clamped = Math.max(-1, Math.min(1, cosHa));
+      return (Math.acos(clamped) * deg) / 15;
+    };
+
+    const noon = 12 + tzOffset - lng / 15 - eqt;
+    const asrAngle = Math.atan(1 / (1 + Math.tan(Math.abs(lat - decl) * rad))) * deg;
+
+    const fmt = (h) => {
+      const totalMin = Math.round(h * 60);
+      const hh = ((Math.floor(totalMin / 60) % 24) + 24) % 24;
+      const mm = ((totalMin % 60) + 60) % 60;
+      return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+    };
+
+    return {
+      fajr: fmt(noon - hourAngle(-19.5)),
+      sunrise: fmt(noon - hourAngle(-0.833)),
+      dhuhr: fmt(noon),
+      asr: fmt(noon + hourAngle(asrAngle)),
+      maghrib: fmt(noon + hourAngle(-0.833)),
+      isha: fmt(noon + hourAngle(-17.5)),
+    };
+  }
+
+  function getAdjustedPrayers() {
+    const offset = Number(state.app_settings.prayer_offset_minutes || 0);
+    const cairoMap = getCairoPrayerTimesMap();
+    return state.base_prayers.map((p) => ({
+      ...p,
+      adjustedTime: addMinutesToTime(cairoMap[p.key] || p.time, offset),
+    }));
+  }
+
+  // ==================== NAVIGATION ====================
+  function switchTab(tabName) {
+    document.querySelectorAll(".tab-view").forEach((el) => el.classList.remove("active"));
+    document.querySelectorAll(".nav-item").forEach((btn) => btn.classList.remove("active"));
+
+    const targetView = document.getElementById(`tab-${tabName}`);
+    const targetNav = document.querySelector(`.nav-item[data-tab="${tabName}"]`);
+    if (targetView) targetView.classList.add("active");
+    if (targetNav) targetNav.classList.add("active");
+
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function switchSubTab(tabName, subName) {
+    const tabEl = document.getElementById(`tab-${tabName}`);
+    if (!tabEl) return;
+
+    tabEl.querySelectorAll(".seg-btn").forEach((b) => {
+      b.classList.toggle("active", b.dataset.subtab === `${tabName}-${subName}`);
+    });
+    tabEl.querySelectorAll(".subtab-view").forEach((v) => {
+      v.classList.toggle("active", v.id === `sub-${tabName}-${subName}`);
+    });
+  }
+
+  function initNavigation() {
+    document.querySelectorAll(".nav-item").forEach((btn) => {
+      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+    });
+
+    document.querySelectorAll(".seg-btn[data-subtab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const [tabName, subName] = btn.dataset.subtab.split("-");
+        switchSubTab(tabName, subName);
+      });
+    });
+
+    document.querySelectorAll(".quick-tile").forEach((tile) => {
+      tile.addEventListener("click", () => {
+        const tab = tile.dataset.nav;
+        const sub = tile.dataset.sub;
+        switchTab(tab);
+        if (sub) switchSubTab(tab, sub);
+      });
+    });
+  }
+
+  // ==================== BRANDING & HEADER ====================
+  function renderBranding() {
+    const { initiative_name, logo_url, about_us_text, vodafone_cash_number, instapay_handle, contact_phone, whatsapp_number, facebook_url } =
+      state.app_settings;
+
+    const headerInitEl = document.getElementById("headerInitiativeName");
+    if (headerInitEl) headerInitEl.textContent = initiative_name;
+    document.getElementById("aboutInitiativeName").textContent = initiative_name;
+    document.getElementById("aboutUsText").textContent = about_us_text;
+    document.getElementById("vfCashNumber").textContent = vodafone_cash_number;
+    document.getElementById("instaPayHandle").textContent = instapay_handle;
+
+    const firstChar = (initiative_name || "ف").trim().charAt(0);
+    document.getElementById("headerLogoFallback").textContent = firstChar;
+    document.getElementById("aboutLogoFallback").textContent = firstChar;
+
+    const resolvedLogo =
+      !logo_url || logo_url === "logo.png" || logo_url === "assets/logo.png"
+        ? "./assets/logo.png"
+        : logo_url;
+
+    if (resolvedLogo) {
+      ["headerLogoImg", "aboutLogoImg"].forEach((id) => {
+        const img = document.getElementById(id);
+        img.src = resolvedLogo;
+        img.classList.remove("hidden");
+      });
+      document.getElementById("headerLogoFallback").classList.add("hidden");
+      document.getElementById("aboutLogoFallback").classList.add("hidden");
+    } else {
+      ["headerLogoImg", "aboutLogoImg"].forEach((id) => {
+        const img = document.getElementById(id);
+        img.src = "";
+        img.classList.add("hidden");
+      });
+      document.getElementById("headerLogoFallback").classList.remove("hidden");
+      document.getElementById("aboutLogoFallback").classList.remove("hidden");
+    }
+
+    document.getElementById("contactCallBtn").href = `tel:${contact_phone}`;
+    document.getElementById("contactWaBtn").href = `https://wa.me/${whatsapp_number}`;
+    document.getElementById("contactFbBtn").href = facebook_url;
+  }
+
+  // ==================== DYNAMIC EVENT BANNER ====================
+  function renderEventBanner() {
+    const banner = document.getElementById("dynamicEventBanner");
+    const activeEvent = state.events.find((e) => e.is_active) || state.events[0];
+    if (!activeEvent) {
+      banner.classList.add("hidden");
+      return;
+    }
+
+    const now = new Date();
+    const target = new Date(activeEvent.event_date + "T00:00:00");
+    const diffDays = Math.max(0, Math.ceil((target - now) / (1000 * 60 * 60 * 24)));
+
+    const typeLabels = {
+      ramadan: "موسم رمضان",
+      eid: "صلاة العيد",
+      tournament: "دورة رمضان",
+      general: "حدث مهم",
+    };
+
+    const isRamadan = activeEvent.type === "ramadan";
+    banner.classList.toggle("is-ramadan", isRamadan);
+
+    const badgeIcon = isRamadan
+      ? `<svg class="ramadan-badge-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79Z"/></svg>`
+      : "";
+
+    const ramadanDecor = isRamadan
+      ? `<div class="ramadan-decor" aria-hidden="true">
+          <svg class="ramadan-moon-svg" viewBox="0 0 120 120" fill="none">
+            <path d="M84 68.5A34 34 0 0 1 45.5 30a34 34 0 1 0 38.5 38.5Z" fill="url(#ramadanGold)" opacity="0.22"/>
+            <circle cx="32" cy="28" r="2.2" fill="#FDE68A" opacity="0.65"/>
+            <circle cx="92" cy="24" r="1.6" fill="#FDE68A" opacity="0.5"/>
+            <circle cx="24" cy="76" r="1.8" fill="#FDE68A" opacity="0.45"/>
+            <path d="M52 18l1.6 3.8 3.9 1.6-3.9 1.6L52 28.8l-1.6-3.8-3.9-1.6 3.9-1.6L52 18Z" fill="#FDE68A" opacity="0.6"/>
+            <defs>
+              <linearGradient id="ramadanGold" x1="20" y1="20" x2="95" y2="95" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#FDE68A"/>
+                <stop offset="1" stop-color="#F59E0B"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>`
+      : "";
+
+    banner.innerHTML = `
+      ${ramadanDecor}
+      <div class="event-banner-content">
+        <span class="event-badge">${badgeIcon}${typeLabels[activeEvent.type] || "مناسبة"}</span>
+        <h3>${activeEvent.title}</h3>
+        <p>${activeEvent.details}</p>
+      </div>
+      <div class="event-counter-box">
+        <strong>${diffDays}</strong>
+        <span>يوم متبقي</span>
+      </div>
+    `;
+  }
+
+  // ==================== CLOCK, DATES & PRAYER TIMES (Africa/Cairo) ====================
+  // Cached Intl formatters & daily prayer schedule to avoid expensive per-second recreation
+  const cairoPartsFormatter = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Africa/Cairo",
+    hour12: false,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+
+  let hijriFormatter = null;
+  let gregorianFormatter = null;
+  try {
+    hijriFormatter = new Intl.DateTimeFormat("ar-EG-u-ca-islamic", {
+      timeZone: "Africa/Cairo",
+      day: "numeric",
+      month: "long",
+      year: "numeric",
+    });
+    gregorianFormatter = new Intl.DateTimeFormat("ar-EG", {
+      timeZone: "Africa/Cairo",
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+    });
+  } catch {
+    // fallback handled inline
+  }
+
+  let cachedPrayerCacheKey = "";
+  let cachedAdjustedPrayers = null;
+  let lastClockText = "";
+  let lastDatesKey = "";
+  let lastNextPrayerName = "";
+  let lastCountdownText = "";
+  let lastStripRenderKey = "";
+  let clockEls = null;
+
+  function getClockEls() {
+    if (!clockEls) {
+      clockEls = {
+        liveClock: document.getElementById("liveClock"),
+        hijriDate: document.getElementById("hijriDate"),
+        gregorianDate: document.getElementById("gregorianDate"),
+        nextPrayerName: document.getElementById("nextPrayerName"),
+        nextPrayerCountdown: document.getElementById("nextPrayerCountdown"),
+        miniPrayerStrip: document.getElementById("miniPrayerStrip"),
+      };
+    }
+    return clockEls;
+  }
+
+  function getCairoTimeParts(date = new Date()) {
+    const parts = cairoPartsFormatter.formatToParts(date);
+
+    const map = {};
+    for (const p of parts) {
+      if (p.type !== "literal") map[p.type] = p.value;
+    }
+    const h24 = Number(map.hour) % 24;
+    const m = Number(map.minute);
+    const s = Number(map.second);
+    const dateKey = `${map.year}-${map.month}-${map.day}`;
+    return { h24, m, s, dateKey };
+  }
+
+  function getCachedAdjustedPrayers(dateKey) {
+    const offset = Number(state.app_settings.prayer_offset_minutes || 0);
+    const cacheKey = `${dateKey}|${offset}`;
+    if (cacheKey === cachedPrayerCacheKey && cachedAdjustedPrayers) {
+      return cachedAdjustedPrayers;
+    }
+    cachedPrayerCacheKey = cacheKey;
+    cachedAdjustedPrayers = getAdjustedPrayers();
+    return cachedAdjustedPrayers;
+  }
+
+  function updateClockAndPrayers() {
+    const now = new Date();
+    const els = getClockEls();
+    const { h24, m: nowMin, s: nowSecPart, dateKey: cairoDateKey } = getCairoTimeParts(now);
+    const h12 = h24 % 12 || 12;
+    const clockMins = String(nowMin).padStart(2, "0");
+    const clockSecs = String(nowSecPart).padStart(2, "0");
+    const period = h24 >= 12 ? "م" : "ص";
+    const timeStr = `${h12}:${clockMins}:${clockSecs} ${period}`;
+    if (els.liveClock && timeStr !== lastClockText) {
+      lastClockText = timeStr;
+      els.liveClock.textContent = timeStr;
+    }
+
+    if (cairoDateKey !== lastDatesKey) {
+      lastDatesKey = cairoDateKey;
+      try {
+        if (els.hijriDate && hijriFormatter) els.hijriDate.textContent = hijriFormatter.format(now);
+        if (els.gregorianDate && gregorianFormatter) els.gregorianDate.textContent = gregorianFormatter.format(now);
+      } catch {
+        if (els.gregorianDate) {
+          els.gregorianDate.textContent = now.toLocaleDateString("ar-EG", { timeZone: "Africa/Cairo" });
+        }
+      }
+    }
+
+    const prayers = getCachedAdjustedPrayers(cairoDateKey);
+    const nowSec = h24 * 3600 + nowMin * 60 + nowSecPart;
+
+    let nextPrayer = null;
+    let minDiff = Infinity;
+
+    for (const p of prayers) {
+      const [h, m] = p.adjustedTime.split(":").map(Number);
+      let pSec = h * 3600 + m * 60;
+      let diff = pSec - nowSec;
+      if (diff <= 0) diff += 86400;
+      if (diff < minDiff) {
+        minDiff = diff;
+        nextPrayer = p;
+      }
+
+      // Trigger local notification exactly when prayer time enters (Cairo time)
+      if (
+        pSec === nowSec &&
+        state.app_settings.prayer_notif_enabled[p.key] &&
+        lastNotifiedPrayerKey !== `${p.key}-${cairoDateKey}`
+      ) {
+        lastNotifiedPrayerKey = `${p.key}-${cairoDateKey}`;
+        triggerLocalNotification(`حان الآن موعد صلاة ${p.name}`, "تقبل الله طاعتكم — قرية فيشا بنا");
+
+        if (state.app_settings.post_prayer_adhkar_notif && p.key !== "sunrise") {
+          setTimeout(() => {
+            triggerLocalNotification(
+              "تذكير بأذكار ما بعد الصلاة",
+              "اضغط لفتح شاشة الأذكار والتسبيح"
+            );
+          }, 15 * 60 * 1000);
+        }
+      }
+    }
+
+    if (nextPrayer) {
+      if (els.nextPrayerName && nextPrayer.name !== lastNextPrayerName) {
+        lastNextPrayerName = nextPrayer.name;
+        els.nextPrayerName.textContent = nextPrayer.name;
+      }
+      const hrs = String(Math.floor(minDiff / 3600)).padStart(2, "0");
+      const mins = String(Math.floor((minDiff % 3600) / 60)).padStart(2, "0");
+      const secs = String(minDiff % 60).padStart(2, "0");
+      const cdText = `${hrs}:${mins}:${secs}`;
+      if (els.nextPrayerCountdown && cdText !== lastCountdownText) {
+        lastCountdownText = cdText;
+        els.nextPrayerCountdown.textContent = cdText;
+      }
+      updateHeroClockBg(nextPrayer.key);
+    }
+
+    const stripKey = `${cachedPrayerCacheKey}|${nextPrayer?.key || ""}`;
+    if (stripKey !== lastStripRenderKey) {
+      lastStripRenderKey = stripKey;
+      renderMiniPrayerStrip(prayers, nextPrayer?.key);
+    }
+  }
+
+  let currentPrayerBgKey = null;
+  const PRAYER_IMAGE_EXTS = ["jpg", "png", "jpeg", "webp"];
+
+  function updateHeroClockBg(prayerKey) {
+    if (!prayerKey || prayerKey === currentPrayerBgKey) return;
+    currentPrayerBgKey = prayerKey;
+
+    const img = document.getElementById("heroClockBgImg");
+    const card = document.getElementById("heroClockCard");
+    if (!img) return;
+    if (card) card.dataset.prayer = prayerKey;
+
+    const cachedExt = localStorage.getItem(`fisha_prayer_ext_v2_${prayerKey}`);
+    const extsToTry = cachedExt
+      ? [cachedExt, ...PRAYER_IMAGE_EXTS.filter((e) => e !== cachedExt)]
+      : PRAYER_IMAGE_EXTS;
+
+    let extIndex = 0;
+    const tryLoad = () => {
+      if (currentPrayerBgKey !== prayerKey) return;
+      if (extIndex >= extsToTry.length) {
+        img.classList.remove("is-loaded");
+        if (card) card.classList.remove("has-bg-image");
+        img.removeAttribute("src");
+        return;
+      }
+      const ext = extsToTry[extIndex++];
+      img.dataset.currentExt = ext;
+      img.classList.remove("is-loaded");
+      if (card) card.classList.remove("has-bg-image");
+      img.src = `./assets/prayers/${prayerKey}.${ext}`;
+    };
+
+    img.onload = () => {
+      if (currentPrayerBgKey === prayerKey) {
+        if (img.dataset.currentExt) {
+          localStorage.setItem(`fisha_prayer_ext_v2_${prayerKey}`, img.dataset.currentExt);
+        }
+        img.classList.add("is-loaded");
+        if (card) card.classList.add("has-bg-image");
+      }
+    };
+    img.onerror = tryLoad;
+    tryLoad();
+  }
+
+  function renderMiniPrayerStrip(prayers, nextKey) {
+    const strip = getClockEls().miniPrayerStrip;
+    if (!strip) return;
+    strip.innerHTML = prayers
+      .map(
+        (p) => `
+      <div class="mini-prayer-item ${p.key === nextKey ? "active" : ""}">
+        <span>${p.name}</span>
+        <strong>${formatTime12(p.adjustedTime)}</strong>
+      </div>
+    `
+      )
+      .join("");
+  }
+
+  function renderPrayerTimesList() {
+    const prayers = getAdjustedPrayers();
+    const list = document.getElementById("prayerTimesList");
+    const enabledMap = state.app_settings.prayer_notif_enabled;
+
+    list.innerHTML = prayers
+      .map(
+        (p) => `
+      <div class="prayer-row">
+        <div class="prayer-row-left">
+          <i data-lucide="sun-medium"></i>
+          <strong>${p.name}</strong>
+        </div>
+        <div class="prayer-row-right">
+          <span class="prayer-time-val">${formatTime12(p.adjustedTime)}</span>
+          <label class="switch" title="تفعيل التنبيه">
+            <input type="checkbox" class="prayer-notif-toggle" data-key="${p.key}" ${enabledMap[p.key] ? "checked" : ""} />
+            <span class="slider"></span>
+          </label>
+        </div>
+      </div>
+    `
+      )
+      .join("");
+
+    list.querySelectorAll(".prayer-notif-toggle").forEach((input) => {
+      input.addEventListener("change", () => {
+        state.app_settings.prayer_notif_enabled[input.dataset.key] = input.checked;
+        saveState();
+        showToast("تم تحديث إعدادات التنبيه", "success");
+      });
+    });
+
+    document.getElementById("prayerOffsetVal").textContent = `${state.app_settings.prayer_offset_minutes} د`;
+    document.getElementById("postPrayerNotifToggle").checked = Boolean(state.app_settings.post_prayer_adhkar_notif);
+    refreshIcons();
+  }
+
+  function triggerLocalNotification(title, body) {
+    state.notifications.unshift({
+      id: "n_" + Date.now(),
+      title,
+      body,
+      time: new Date().toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" }),
+    });
+    saveState();
+    renderNotificationsModal();
+
+    if ("Notification" in window && Notification.permission === "granted") {
+      const notif = new Notification(title, { body });
+      notif.onclick = () => {
+        window.focus();
+        switchTab("prayers");
+        switchSubTab("prayers", "adhkar");
+      };
+    } else {
+      showToast(`${title}: ${body}`, "success");
+    }
+  }
+
+  function initPrayerControls() {
+    document.getElementById("offsetMinus").addEventListener("click", () => {
+      state.app_settings.prayer_offset_minutes -= 1;
+      saveState();
+      renderPrayerTimesList();
+      updateClockAndPrayers();
+    });
+
+    document.getElementById("offsetPlus").addEventListener("click", () => {
+      state.app_settings.prayer_offset_minutes += 1;
+      saveState();
+      renderPrayerTimesList();
+      updateClockAndPrayers();
+    });
+
+    document.getElementById("postPrayerNotifToggle").addEventListener("change", (e) => {
+      state.app_settings.post_prayer_adhkar_notif = e.target.checked;
+      saveState();
+    });
+
+    document.getElementById("enableNotifBtn").addEventListener("click", async () => {
+      if (!("Notification" in window)) {
+        showToast("المتصفح لا يدعم إشعارات النظام، سيتم استخدام التنبيهات الداخلية", "info");
+        return;
+      }
+      const perm = await Notification.requestPermission();
+      if (perm === "granted") {
+        showToast("تم تفعيل إشعارات الصلاة بنجاح!", "success");
+      } else {
+        showToast("لم يتم منح إذن الإشعارات", "error");
+      }
+    });
+
+    document.getElementById("testAdhkarNotifBtn").addEventListener("click", () => {
+      triggerLocalNotification("تذكير بأذكار ما بعد الصلاة", "اضغط هنا لقراءة أذكار ما بعد الصلاة");
+      switchTab("prayers");
+      switchSubTab("prayers", "adhkar");
+    });
+  }
+
+  // ==================== ADHKAR & TASBEEH ====================
+  function renderAdhkar() {
+    const items = state.adhkar[currentAdhkarCat] || [];
+    const list = document.getElementById("adhkarList");
+
+    list.innerHTML = items
+      .map((item) => {
+        const current = adhkarCounts[item.id] || 0;
+        const done = current >= item.target;
+        return `
+        <div class="glass-card dhikr-card ${done ? "done" : ""}">
+          <p class="dhikr-text">${item.text}</p>
+          <div class="dhikr-footer">
+            <button class="tasbeeh-btn" data-id="${item.id}" data-target="${item.target}">
+              <i data-lucide="${done ? "check-check" : "fingerprint"}"></i>
+              <span>${current} / ${item.target}</span>
+            </button>
+            <div class="dhikr-actions">
+              <button class="btn-mini-icon copy-dhikr" data-text="${item.text.replace(/"/g, "&quot;")}" title="نسخ">
+                <i data-lucide="copy"></i>
+              </button>
+              <button class="btn-mini-icon reset-dhikr" data-id="${item.id}" title="إعادة">
+                <i data-lucide="rotate-ccw"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+      })
+      .join("");
+
+    list.querySelectorAll(".tasbeeh-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.id;
+        const target = Number(btn.dataset.target);
+        const cur = adhkarCounts[id] || 0;
+        if (cur < target) {
+          adhkarCounts[id] = cur + 1;
+          if (navigator.vibrate) navigator.vibrate(25);
+          renderAdhkar();
+        }
+      });
+    });
+
+    list.querySelectorAll(".reset-dhikr").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        adhkarCounts[btn.dataset.id] = 0;
+        renderAdhkar();
+      });
+    });
+
+    list.querySelectorAll(".copy-dhikr").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        navigator.clipboard?.writeText(btn.dataset.text);
+        showToast("تم نسخ الذكر", "success");
+      });
+    });
+
+    refreshIcons();
+  }
+
+  function initAdhkarChips() {
+    document.querySelectorAll("#adhkarCategoryChips .chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        document.querySelectorAll("#adhkarCategoryChips .chip").forEach((c) => c.classList.remove("active"));
+        chip.classList.add("active");
+        currentAdhkarCat = chip.dataset.cat;
+        renderAdhkar();
+      });
+    });
+  }
+
+  // ==================== AMBULANCE ====================
+  function renderAmbulance() {
+    const units = DEFAULT_APP_DATA.ambulance_status.units;
+    const isAvailable = Boolean(ambulanceStatus.is_available);
+    const noteText = (ambulanceStatus.note || "").trim();
+    const card = document.getElementById("ambulanceCard");
+    const homeBadge = document.getElementById("homeAmbulanceBadge");
+
+    if (homeBadge) {
+      homeBadge.textContent = isAvailable ? "متاحة الآن" : "غير متاحة حاليًا";
+      homeBadge.className = `status-mini ${isAvailable ? "available" : "busy"}`;
+    }
+
+    card.innerHTML = `
+      <div class="status-pill-lg ${isAvailable ? "available" : "busy"}">
+        <span class="pulse-dot"></span>
+        ${isAvailable ? "الإسعاف متاحة الآن" : "الإسعاف غير متاحة حاليًا"}
+      </div>
+      <h3>إسعاف قرية فيشا بنا</h3>
+      ${noteText ? `<div class="amb-note-box">${noteText}</div>` : ""}
+      <div class="ambulance-numbers">
+        ${units
+        .map(
+          (u) => `
+          <div class="amb-call-row">
+            <div>
+              <strong>${u.label}</strong>
+              <div style="font-size:0.8rem;color:var(--text-muted)" dir="ltr">${u.phone}</div>
+            </div>
+            <a href="tel:${u.phone.replace(/\s+/g, "")}"><i data-lucide="phone"></i> اتصال</a>
+          </div>
+        `
+        )
+        .join("")}
+      </div>
+    `;
+    refreshIcons();
+  }
+
+  // ==================== BLOOD DONORS (SUPABASE) ====================
+  const MY_DONOR_IDS_KEY = "fisha_my_donor_ids";
+  const BLOOD_AGE_RANGES = [
+    { key: "u20", label: "أقل من 20", min: 0, max: 19 },
+    { key: "20s", label: "20 - 29", min: 20, max: 29 },
+    { key: "30s", label: "30 - 39", min: 30, max: 39 },
+    { key: "40s", label: "40 - 49", min: 40, max: 49 },
+    { key: "50s", label: "50 - 59", min: 50, max: 59 },
+    { key: "60p", label: "60 فأكثر", min: 60, max: 150 },
+  ];
+
+  function escapeHtml(val) {
+    return String(val ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function getMyDonorIds() {
+    try {
+      const raw = localStorage.getItem(MY_DONOR_IDS_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return new Set(Array.isArray(parsed) ? parsed.map(String) : []);
+    } catch {
+      return new Set();
+    }
+  }
+
+  function saveMyDonorIds(idSet) {
+    try {
+      localStorage.setItem(MY_DONOR_IDS_KEY, JSON.stringify([...idSet]));
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  function addMyDonorId(id) {
+    if (id === undefined || id === null || id === "") return;
+    const ids = getMyDonorIds();
+    ids.add(String(id));
+    saveMyDonorIds(ids);
+  }
+
+  function removeMyDonorId(id) {
+    if (id === undefined || id === null || id === "") return;
+    const ids = getMyDonorIds();
+    if (ids.delete(String(id))) {
+      saveMyDonorIds(ids);
+    }
+  }
+
+  function isMyDonor(donor) {
+    if (!donor || donor.id === undefined || donor.id === null) return false;
+    return getMyDonorIds().has(String(donor.id));
+  }
+
+  function isRealDbId(id) {
+    return id !== undefined && id !== null && id !== "" && !String(id).startsWith("csv_");
+  }
+
+  function normalizeBloodType(val) {
+    return String(val || "").replace(/\s+/g, "").toUpperCase();
+  }
+
+  function computeBloodStats(donors) {
+    const list = Array.isArray(donors) ? donors : [];
+    const total = list.length;
+    const buckets = BLOOD_AGE_RANGES.map((r) => ({ ...r, count: 0, pct: 0 }));
+    let withAge = 0;
+
+    for (const d of list) {
+      const ageNum = Number(d.age);
+      if (!Number.isFinite(ageNum) || ageNum <= 0 || ageNum > 120) continue;
+      withAge += 1;
+      const bucket = buckets.find((b) => ageNum >= b.min && ageNum <= b.max);
+      if (bucket) bucket.count += 1;
+    }
+
+    const maxCount = Math.max(0, ...buckets.map((b) => b.count));
+    const nonZeroCounts = buckets.filter((b) => b.count > 0).map((b) => b.count);
+    const minNonZeroCount = nonZeroCounts.length > 0 ? Math.min(...nonZeroCounts) : 0;
+    const zeroBuckets = buckets.filter((b) => b.count === 0);
+
+    for (const b of buckets) {
+      b.pct = withAge > 0 ? Math.round((b.count / withAge) * 100) : 0;
+      b.barWidth = maxCount > 0 ? Math.round((b.count / maxCount) * 100) : 0;
+      b.isMost = maxCount > 0 && b.count === maxCount;
+      b.isLeast = withAge > 0 && b.count === minNonZeroCount && b.count < maxCount;
+    }
+
+    const mostBuckets = maxCount > 0 ? buckets.filter((b) => b.count === maxCount) : [];
+    const leastBuckets =
+      nonZeroCounts.length > 1
+        ? buckets.filter((b) => b.count === minNonZeroCount)
+        : nonZeroCounts.length === 1 && zeroBuckets.length > 0
+          ? []
+          : [];
+
+    return {
+      total,
+      withAge,
+      withoutAge: total - withAge,
+      buckets,
+      mostBuckets,
+      leastBuckets,
+      zeroBuckets,
+      maxCount,
+      minNonZeroCount,
+    };
+  }
+
+  function renderBloodStats(containerId) {
+    const wrap = document.getElementById(containerId);
+    if (!wrap) return;
+
+    const stats = computeBloodStats(state.blood_donors);
+    if (stats.total === 0) {
+      wrap.innerHTML = `
+        <div class="blood-stats-grid">
+          <div class="blood-stat-box total">
+            <span class="blood-stat-label">إجمالي المتبرعين</span>
+            <strong class="blood-stat-val">0</strong>
+          </div>
+          <div class="blood-stat-box most">
+            <span class="blood-stat-label">الأكثر تواجدًا</span>
+            <strong class="blood-stat-val sm">--</strong>
+          </div>
+          <div class="blood-stat-box least">
+            <span class="blood-stat-label">الأقل تواجدًا</span>
+            <strong class="blood-stat-val sm">--</strong>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    const mostText = stats.mostBuckets.length
+      ? stats.mostBuckets.map((b) => b.label).join(" • ")
+      : "--";
+    const mostSub = stats.mostBuckets.length
+      ? `${stats.maxCount} متبرع (${stats.mostBuckets[0].pct}%)`
+      : "لا توجد أعمار مسجلة";
+
+    let leastText = "--";
+    let leastSub = "لا توجد أعمار مسجلة";
+    if (stats.withAge > 0) {
+      if (stats.leastBuckets.length > 0) {
+        leastText = stats.leastBuckets.map((b) => b.label).join(" • ");
+        leastSub = `${stats.minNonZeroCount} متبرع (${stats.leastBuckets[0].pct}%)`;
+      } else if (stats.zeroBuckets.length > 0) {
+        leastText = "لا يوجد متبرعون في فئات أخرى";
+        leastSub = "0 متبرع";
+      } else {
+        leastText = "توزيع متساوٍ";
+        leastSub = `${stats.maxCount} في كل فئة`;
+      }
+    }
+
+    const emptyRangeNames = stats.zeroBuckets.map((b) => b.label).join("، ");
+    const barsHtml = stats.buckets
+      .map((b) => {
+        const tagHtml = b.isMost
+          ? `<span class="age-bar-tag most">الأكثر</span>`
+          : b.isLeast
+            ? `<span class="age-bar-tag least">الأقل</span>`
+            : b.count === 0 && stats.withAge > 0
+              ? `<span class="age-bar-tag empty">لا يوجد</span>`
+              : "";
+        const fillCls = b.isMost ? "most" : b.isLeast ? "least" : b.count === 0 ? "empty" : "";
+        return `
+          <div class="age-bar-row">
+            <div class="age-bar-label">
+              <span>${b.label}</span>
+              ${tagHtml}
+            </div>
+            <div class="age-bar-track">
+              <div class="age-bar-fill ${fillCls}" style="width: ${b.count > 0 ? Math.max(8, b.barWidth) : 0}%"></div>
+            </div>
+            <span class="age-bar-count">${b.count}${stats.withAge > 0 ? ` <small>(${b.pct}%)</small>` : ""}</span>
+          </div>
+        `;
+      })
+      .join("");
+
+    wrap.innerHTML = `
+      <div class="blood-stats-grid">
+        <div class="blood-stat-box total">
+          <span class="blood-stat-label">إجمالي المتبرعين</span>
+          <strong class="blood-stat-val">${stats.total}</strong>
+          <small class="blood-stat-sub">${stats.withoutAge > 0 ? `${stats.withoutAge} بدون عمر محدد` : "متبرع مسجل"}</small>
+        </div>
+        <div class="blood-stat-box most">
+          <span class="blood-stat-label">الأكثر تواجدًا</span>
+          <strong class="blood-stat-val sm">${mostText}</strong>
+          <small class="blood-stat-sub">${mostSub}</small>
+        </div>
+        <div class="blood-stat-box least">
+          <span class="blood-stat-label">الأقل تواجدًا</span>
+          <strong class="blood-stat-val sm">${leastText}</strong>
+          <small class="blood-stat-sub">${leastSub}</small>
+        </div>
+      </div>
+      ${
+        stats.withAge > 0
+          ? `<div class="age-distribution-box">
+              <div class="age-dist-title">
+                <span>توزيع الفئات العمرية</span>
+                ${emptyRangeNames ? `<small>فئات بلا متبرعين: ${emptyRangeNames}</small>` : ""}
+              </div>
+              <div class="age-bars-list">${barsHtml}</div>
+            </div>`
+          : ""
+      }
+    `;
+  }
+
+  function openUserBloodForm(donorToEdit = null) {
+    const wrap = document.getElementById("userBloodFormWrap");
+    const title = document.getElementById("userBloodFormTitle");
+    const hint = document.getElementById("userBloodFormHint");
+    const submitBtn = document.getElementById("userBloodSubmitBtn");
+    const cancelBtn = document.getElementById("userBloodCancelEditBtn");
+    if (!wrap) return;
+
+    wrap.classList.remove("hidden");
+
+    if (donorToEdit) {
+      editingUserBloodId = donorToEdit.id;
+      document.getElementById("userBloodName").value = donorToEdit.name || "";
+      document.getElementById("userBloodAge").value = donorToEdit.age || "";
+      document.getElementById("userBloodType").value = normalizeBloodType(donorToEdit.blood_type);
+      document.getElementById("userBloodPhone").value = donorToEdit.phone || "";
+      if (title) title.innerHTML = `<i data-lucide="pencil"></i> تعديل بيانات المتبرع`;
+      if (hint) hint.textContent = "أي تعديل هنا يتم تحديثه مباشرة في جدول المتبرعين الرئيسي.";
+      if (submitBtn) submitBtn.innerHTML = `<i data-lucide="save"></i> حفظ التعديل`;
+      if (cancelBtn) cancelBtn.classList.remove("hidden");
+    } else {
+      editingUserBloodId = null;
+      document.getElementById("userBloodForm")?.reset();
+      if (title) title.innerHTML = `<i data-lucide="user-plus"></i> تسجيل متبرع جديد`;
+      if (hint) {
+        hint.textContent =
+          "يمكنك تسجيل نفسك أو أفراد عائلتك (والدك، أخيك...) واحدًا تلو الآخر. يمكنك تعديل أو حذف الأسماء التي أضفتها فقط.";
+      }
+      if (submitBtn) submitBtn.innerHTML = `<i data-lucide="plus-circle"></i> إضافة للقائمة`;
+      if (cancelBtn) cancelBtn.classList.add("hidden");
+    }
+
+    refreshIcons();
+    wrap.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  function closeUserBloodForm() {
+    editingUserBloodId = null;
+    document.getElementById("userBloodForm")?.reset();
+    document.getElementById("userBloodFormWrap")?.classList.add("hidden");
+  }
+
+  function renderBloodDonors() {
+    renderBloodStats("bloodStatsPanel");
+
+    const myIds = getMyDonorIds();
+    const myCount = state.blood_donors.filter((d) => myIds.has(String(d.id))).length;
+    const myCountBadge = document.getElementById("myDonorsCountBadge");
+    if (myCountBadge) myCountBadge.textContent = myCount;
+
+    const query = (document.getElementById("bloodSearchInput")?.value || "").trim().toLowerCase();
+    const filtered = state.blood_donors.filter((d) => {
+      const displayName = (d.name || "").toLowerCase();
+      const normType = normalizeBloodType(d.blood_type);
+      const scopeMatch = currentBloodScope !== "mine" || myIds.has(String(d.id));
+      const typeMatch = currentBloodFilter === "ALL" || normType === normalizeBloodType(currentBloodFilter);
+      const nameMatch = !query || displayName.includes(query);
+      return scopeMatch && typeMatch && nameMatch;
+    });
+
+    const list = document.getElementById("bloodDonorsList");
+    if (!filtered.length) {
+      list.innerHTML =
+        currentBloodScope === "mine"
+          ? `<p class="helper-text">لم تقم بإضافة أي أسماء بعد. اضغط على "إضافة متبرع" لإضافة اسمك أو أحد أفراد أسرتك.</p>`
+          : `<p class="helper-text">لا يوجد متبرعون مطابقون للبحث أو الفصيلة حاليًا.</p>`;
+      return;
+    }
+
+    list.innerHTML = filtered
+      .map((d) => {
+        const displayName = escapeHtml(d.name || "");
+        const normType = escapeHtml(normalizeBloodType(d.blood_type));
+        const safePhone = escapeHtml(d.phone || "");
+        const telPhone = String(d.phone || "").replace(/[^\d+]/g, "");
+        const mine = myIds.has(String(d.id));
+        const canModify = isRealDbId(d.id) && mine;
+        const metaParts = [];
+        if (d.age) metaParts.push(`${escapeHtml(d.age)} سنة`);
+        if (d.phone) metaParts.push(safePhone);
+        const metaText = metaParts.length ? metaParts.join(" • ") : "متبرع بالدم";
+        return `
+      <div class="directory-item donor-card${mine ? " is-mine" : ""}">
+        <div class="donor-card-top">
+          <div class="dir-main">
+            <div class="donor-name-row">
+              <strong>${displayName}</strong>
+              ${mine ? `<span class="donor-mine-pill">إضافتك</span>` : ""}
+            </div>
+            <span>${metaText}</span>
+          </div>
+          <div class="dir-actions">
+            <span class="blood-badge">${normType}</span>
+            ${telPhone ? `<a href="tel:${telPhone}" class="action-circle call" title="اتصال"><i data-lucide="phone"></i></a>` : ""}
+          </div>
+        </div>
+        ${
+          canModify
+            ? `<div class="donor-owner-actions">
+                <button type="button" class="btn-icon-edit user-edit-donor-btn" data-id="${escapeHtml(d.id)}" title="تعديل">
+                  <i data-lucide="pencil"></i> تعديل
+                </button>
+                <button type="button" class="btn-icon-delete user-delete-donor-btn" data-id="${escapeHtml(d.id)}" title="حذف">
+                  <i data-lucide="trash-2"></i> حذف
+                </button>
+              </div>`
+            : ""
+        }
+      </div>
+    `;
+      })
+      .join("");
+
+    list.querySelectorAll(".user-edit-donor-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const d = state.blood_donors.find((item) => String(item.id) === String(btn.dataset.id));
+        if (!d) return;
+        if (!isMyDonor(d)) {
+          showToast("يمكنك تعديل الأسماء التي أضفتها فقط", "error");
+          return;
+        }
+        openUserBloodForm(d);
+      });
+    });
+
+    list.querySelectorAll(".user-delete-donor-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const targetId = btn.dataset.id;
+        const d = state.blood_donors.find((item) => String(item.id) === String(targetId));
+        if (!d || !isMyDonor(d)) {
+          showToast("يمكنك حذف الأسماء التي أضفتها فقط", "error");
+          return;
+        }
+        if (!window.confirm(`هل أنت متأكد من حذف "${d.name || "هذا المتبرع"}"؟`)) return;
+
+        const sb = getSb();
+        if (!sb) return;
+
+        const { data, error } = await sb.from("blood_donors").delete().eq("id", targetId).select();
+        if (error) {
+          showToast("تعذر حذف المتبرع: " + error.message, "error");
+          return;
+        }
+        if (!data || !data.length) {
+          showToast("لم يُسمح بحذف هذا السجل من قاعدة البيانات. يرجى مراجعة صلاحيات الجدول (RLS).", "error");
+          return;
+        }
+
+        removeMyDonorId(targetId);
+        if (String(editingUserBloodId) === String(targetId)) {
+          closeUserBloodForm();
+        }
+        showToast("تم حذف المتبرع من القائمة بنجاح", "success");
+        await loadSupabaseTables();
+      });
+    });
+
+    refreshIcons();
+  }
+
+  function initBloodFilter() {
+    const searchInput = document.getElementById("bloodSearchInput");
+    if (searchInput) searchInput.addEventListener("input", debounce(renderBloodDonors, 120));
+
+    document.querySelectorAll("#bloodFilterGrid .blood-chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        document.querySelectorAll("#bloodFilterGrid .blood-chip").forEach((c) => c.classList.remove("active"));
+        chip.classList.add("active");
+        currentBloodFilter = chip.dataset.blood;
+        renderBloodDonors();
+      });
+    });
+
+    document.querySelectorAll("#bloodScopeTabs .scope-chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        document.querySelectorAll("#bloodScopeTabs .scope-chip").forEach((c) => c.classList.remove("active"));
+        chip.classList.add("active");
+        currentBloodScope = chip.dataset.scope || "all";
+        renderBloodDonors();
+      });
+    });
+
+    document.getElementById("toggleUserBloodFormBtn")?.addEventListener("click", () => {
+      const wrap = document.getElementById("userBloodFormWrap");
+      if (wrap && !wrap.classList.contains("hidden") && !editingUserBloodId) {
+        closeUserBloodForm();
+      } else {
+        openUserBloodForm(null);
+      }
+    });
+
+    document.getElementById("closeUserBloodFormBtn")?.addEventListener("click", closeUserBloodForm);
+    document.getElementById("userBloodCancelEditBtn")?.addEventListener("click", closeUserBloodForm);
+
+    document.getElementById("userBloodForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const sb = getSb();
+      if (!sb) {
+        showToast("تعذر الاتصال بقاعدة البيانات حاليًا", "error");
+        return;
+      }
+
+      const nameVal = document.getElementById("userBloodName").value.trim();
+      const ageVal = document.getElementById("userBloodAge").value.trim();
+      const typeVal = normalizeBloodType(document.getElementById("userBloodType").value);
+      const phoneVal = document.getElementById("userBloodPhone").value.trim();
+
+      if (!nameVal || !typeVal || !phoneVal) {
+        showToast("يرجى إدخال الاسم والفصيلة ورقم التليفون", "error");
+        return;
+      }
+
+      const payload = {
+        name: nameVal,
+        age: ageVal ? Number(ageVal) : null,
+        blood_type: typeVal,
+        phone: phoneVal,
+      };
+
+      const submitBtn = document.getElementById("userBloodSubmitBtn");
+      if (submitBtn) submitBtn.disabled = true;
+
+      try {
+        if (editingUserBloodId) {
+          const target = state.blood_donors.find((item) => String(item.id) === String(editingUserBloodId));
+          if (!target || !isMyDonor(target)) {
+            showToast("يمكنك تعديل الأسماء التي أضفتها فقط", "error");
+            return;
+          }
+
+          const { data, error } = await sb
+            .from("blood_donors")
+            .update(payload)
+            .eq("id", editingUserBloodId)
+            .select();
+
+          if (error) {
+            showToast("تعذر تحديث البيانات: " + error.message, "error");
+            return;
+          }
+          if (!data || !data.length) {
+            showToast("لم يتم تعديل السجل في قاعدة البيانات. يرجى مراجعة صلاحيات الجدول (RLS).", "error");
+            return;
+          }
+
+          showToast("تم تحديث بيانات المتبرع في القائمة بنجاح", "success");
+          closeUserBloodForm();
+          await loadSupabaseTables();
+        } else {
+          const { data, error } = await sb
+            .from("blood_donors")
+            .insert(payload)
+            .select()
+            .single();
+
+          if (error) {
+            showToast("تعذر إضافة المتبرع: " + error.message, "error");
+            return;
+          }
+
+          if (data && data.id !== undefined && data.id !== null) {
+            addMyDonorId(data.id);
+          }
+
+          document.getElementById("userBloodForm")?.reset();
+          const hint = document.getElementById("userBloodFormHint");
+          if (hint) {
+            hint.textContent = "تمت الإضافة بنجاح! يمكنك الآن إضافة اسم آخر (مثل والدك أو أخيك) مباشرة.";
+          }
+          showToast("تمت إضافة المتبرع بنجاح! يمكنك إضافة اسم آخر.", "success");
+          await loadSupabaseTables();
+        }
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
+      }
+    });
+  }
+
+  // ==================== PHARMACIES (SUPABASE + CSV FALLBACK) ====================
+  function formatTime12h(timeStr) {
+    if (timeStr === null || timeStr === undefined) return "غير محدد";
+    const cleaned = String(timeStr).trim();
+    if (!cleaned) return "غير محدد";
+    const parts = cleaned.split(":");
+    const h = Number(parts[0]);
+    if (!Number.isFinite(h) || h < 0 || h > 23) return "غير محدد";
+    const m = parts[1] !== undefined && parts[1] !== "" ? Number(parts[1]) : 0;
+    if (!Number.isFinite(m) || m < 0 || m > 59) return "غير محدد";
+    const period = h >= 12 ? "م" : "ص";
+    const h12 = h % 12 || 12;
+    return `${h12}:${String(m).padStart(2, "0")} ${period}`;
+  }
+
+  function parseTimeToMinutes(timeStr) {
+    if (!timeStr) return null;
+    const parts = String(timeStr).trim().split(":");
+    if (parts.length < 2) return null;
+    const h = Number(parts[0]);
+    const m = Number(parts[1]);
+    if (Number.isNaN(h) || Number.isNaN(m)) return null;
+    return h * 60 + m;
+  }
+
+  function getPharmacyStatus(p) {
+    const is24h = p.is_24h === true || p.is_24h === "true";
+    if (is24h) {
+      return { label: "مفتوح 24 ساعة", isOpen: true, is24h: true };
+    }
+    const openMin = parseTimeToMinutes(p.open_time);
+    const closeMin = parseTimeToMinutes(p.close_time);
+    if (openMin === null || closeMin === null) {
+      return { label: "غير محدد", isOpen: null, is24h: false };
+    }
+    const now = new Date();
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+    let isOpen = false;
+    if (openMin < closeMin) {
+      isOpen = nowMin >= openMin && nowMin < closeMin;
+    } else if (openMin > closeMin) {
+      isOpen = nowMin >= openMin || nowMin < closeMin;
+    } else {
+      isOpen = true;
+    }
+    return { label: isOpen ? "مفتوح" : "مغلق", isOpen, is24h: false };
+  }
+
+  function renderPharmacies() {
+    const list = document.getElementById("pharmaciesList");
+    if (!state.pharmacies.length) {
+      list.innerHTML = `<p class="helper-text">لا توجد صيدليات مضافة بعد.</p>`;
+      return;
+    }
+
+    list.innerHTML = state.pharmacies
+      .map((p) => {
+        const status = getPharmacyStatus(p);
+        const statusClass =
+          status.isOpen === true ? "open" : status.isOpen === false ? "closed" : "";
+        const statusBadge = statusClass
+          ? `<span class="pharmacy-status-pill ${statusClass}">${status.label}</span>`
+          : "";
+
+        const openFormatted = formatTime12h(p.open_time);
+        const closeFormatted = formatTime12h(p.close_time);
+        const hasValidHours = openFormatted !== "غير محدد" && closeFormatted !== "غير محدد";
+
+        const hoursText = status.is24h
+          ? ""
+          : hasValidHours
+            ? `من ${openFormatted} إلى ${closeFormatted}`
+            : "المواعيد غير محددة";
+
+        const cleanAddress = typeof p.address === "string" ? p.address.trim() : "";
+
+        return `
+      <div class="directory-item pharmacy-item">
+        <div class="dir-main">
+          <div class="pharmacy-header">
+            <strong>${p.name}</strong>
+            ${statusBadge}
+          </div>
+          <div class="pharmacy-meta">
+            ${cleanAddress ? `<span>${cleanAddress}</span>` : ""}
+            ${hoursText ? `<span>${hoursText}</span>` : ""}
+          </div>
+        </div>
+        <div class="dir-actions">
+          ${p.phone ? `<a href="tel:${p.phone}" class="action-circle call" title="اتصال بالدكتور"><i data-lucide="phone"></i></a>` : ""}
+        </div>
+      </div>
+    `;
+      })
+      .join("");
+    refreshIcons();
+  }
+
+  // ==================== FARES (SUPABASE) ====================
+  function renderFares() {
+    const tbody = document.getElementById("faresTableBody");
+    if (!state.fares.length) {
+      tbody.innerHTML = `<tr><td colspan="3" style="text-align:center;color:var(--text-muted)">لا توجد بيانات أجرة حاليًا.</td></tr>`;
+      document.getElementById("faresLastUpdated").textContent = "--";
+      return;
+    }
+
+    tbody.innerHTML = state.fares
+      .map((f) => {
+        const fromVal = f.from_location || f.origin || f.from_place || "فيشا بنا";
+        const toVal = f.to_location || f.destination || f.to_place || "";
+        return `
+      <tr>
+        <td>${fromVal}</td>
+        <td>${toVal}</td>
+        <td><span class="price-tag">${f.price}</span></td>
+      </tr>
+    `;
+      })
+      .join("");
+
+    const latestDate = state.fares[0]?.updated_at || "--";
+    document.getElementById("faresLastUpdated").textContent = latestDate;
+  }
+
+  // ==================== WORKERS ====================
+  function renderWorkers() {
+    const query = (document.getElementById("workerSearchInput").value || "").trim().toLowerCase();
+    const filtered = state.workers.filter((w) => {
+      const prof = (w.profession || "").trim();
+      const catMatch = currentWorkerCat === "ALL" || prof === currentWorkerCat;
+      const textMatch =
+        !query ||
+        (w.name && w.name.toLowerCase().includes(query)) ||
+        prof.toLowerCase().includes(query) ||
+        (w.notes && w.notes.toLowerCase().includes(query));
+      return catMatch && textMatch;
+    });
+
+    const isAdmin = currentUserRole === "admin";
+    const list = document.getElementById("workersList");
+    if (!filtered.length) {
+      list.innerHTML = `<p class="helper-text">لا توجد بيانات للعرض</p>`;
+      return;
+    }
+
+    list.innerHTML = filtered
+      .map(
+        (w) => {
+          const hasValidId = w.id !== undefined && w.id !== null && !String(w.id).startsWith("csv_");
+          return `
+      <div class="directory-item">
+        <div class="dir-main">
+          <strong>${w.name}</strong>
+          <span>${w.profession || ""}${w.notes ? " • " + w.notes : ""}</span>
+        </div>
+        <div class="dir-actions">
+          <a href="tel:${w.phone}" class="action-circle call" title="اتصال"><i data-lucide="phone"></i></a>
+          <a href="https://wa.me/2${w.phone}" target="_blank" rel="noopener" class="action-circle wa" title="واتساب"><i data-lucide="message-circle"></i></a>
+          ${
+            isAdmin && hasValidId
+              ? `<button type="button" class="btn-icon-edit user-edit-worker-btn" data-id="${w.id}" title="تعديل"><i data-lucide="pencil"></i> تعديل</button>
+                 <button type="button" class="btn-icon-delete user-delete-worker-btn" data-id="${w.id}" title="حذف"><i data-lucide="trash-2"></i> حذف</button>`
+              : ""
+          }
+        </div>
+      </div>
+    `;
+        }
+      )
+      .join("");
+
+    if (isAdmin) {
+      list.querySelectorAll(".user-edit-worker-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const w = state.workers.find((item) => String(item.id) === String(btn.dataset.id));
+          if (!w) return;
+          openAdminWorkersTab(w);
+        });
+      });
+
+      list.querySelectorAll(".user-delete-worker-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const targetId = btn.dataset.id;
+          if (!targetId || String(targetId).startsWith("csv_")) return;
+          if (!window.confirm("هل أنت متأكد من حذف هذا العامل؟")) return;
+          const sb = getSb();
+          if (!sb) return;
+          const { error } = await sb.from("workers").delete().eq("id", targetId);
+          if (error) {
+            showToast("تعذر حذف العامل: " + error.message, "error");
+            return;
+          }
+          showToast("تم حذف العامل بنجاح", "success");
+          await loadSupabaseTables();
+        });
+      });
+    }
+
+    refreshIcons();
+  }
+
+  function initWorkersFilter() {
+    document.getElementById("workerSearchInput").addEventListener("input", debounce(renderWorkers, 120));
+    document.querySelectorAll("#workerCategoryChips .chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        document.querySelectorAll("#workerCategoryChips .chip").forEach((c) => c.classList.remove("active"));
+        chip.classList.add("active");
+        currentWorkerCat = chip.dataset.cat;
+        renderWorkers();
+      });
+    });
+  }
+
+  // ==================== COPY BUTTONS ====================
+  function initCopyButtons() {
+    document.querySelectorAll(".btn-copy").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const target = document.getElementById(btn.dataset.copyTarget);
+        if (target) {
+          navigator.clipboard?.writeText(target.textContent.trim());
+          showToast("تم النسخ بنجاح", "success");
+        }
+      });
+    });
+  }
+
+  // ==================== MODALS & ADMIN PANEL ====================
+  function renderNotificationsModal() {
+    const list = document.getElementById("notificationsList");
+    if (!state.notifications.length) {
+      list.innerHTML = `<p class="helper-text">لا توجد إشعارات جديدة.</p>`;
+      return;
+    }
+    list.innerHTML = state.notifications
+      .slice(0, 15)
+      .map(
+        (n) => `
+      <div class="directory-item">
+        <div class="dir-main">
+          <strong>${n.title}</strong>
+          <span>${n.body}</span>
+        </div>
+        <small style="color:var(--text-soft);font-size:0.72rem">${n.time}</small>
+      </div>
+    `
+      )
+      .join("");
+  }
+
+  // ==================== SUPABASE AUTH & DATA ====================
+  function getSb() {
+    return window.supabaseClient || null;
+  }
+
+  function updateAuthUI() {
+    const isLoggedIn = Boolean(currentUser);
+    const isAdmin = currentUserRole === "admin";
+
+    const authBtn = document.getElementById("authBtn");
+    const headerLogoutBtn = document.getElementById("headerLogoutBtn");
+    const headerAdminBtn = document.getElementById("headerAdminBtn");
+    const adminEntryCard = document.getElementById("adminEntryCard");
+    const statusTitle = document.getElementById("accountStatusTitle");
+    const statusSub = document.getElementById("accountStatusSub");
+    const roleBadge = document.getElementById("accountRoleBadge");
+    const loginBtn = document.getElementById("accountLoginBtn");
+    const logoutBtn = document.getElementById("accountLogoutBtn");
+
+    if (authBtn) {
+      authBtn.classList.toggle("logged-in", isLoggedIn);
+      authBtn.title = isLoggedIn ? `حسابي (${currentUser.email})` : "تسجيل الدخول";
+    }
+    const workersAddBtn = document.getElementById("workersAdminAddBtn");
+    if (workersAddBtn) {
+      workersAddBtn.classList.toggle("hidden", !isAdmin);
+    }
+    const viewsBadge = document.getElementById("adminViewsBadge");
+    if (viewsBadge) {
+      viewsBadge.classList.toggle("hidden", !isAdmin);
+    }
+    renderWorkers();
+    renderBloodDonors();
+
+    // Strictly hide admin controls for non-admins (User View only)
+    if (headerAdminBtn) headerAdminBtn.classList.toggle("hidden", !isAdmin);
+    if (adminEntryCard) adminEntryCard.classList.toggle("hidden", !isAdmin);
+
+    if (isAdmin) {
+      renderAdminFaresCrud();
+      renderAdminBloodCrud();
+      renderAdminPharmaciesCrud();
+      renderAdminWorkersCrud();
+      renderAdminAnnouncement();
+      renderAdminAmbulance();
+    } else {
+      const adminTab = document.getElementById("tab-admin");
+      if (adminTab && adminTab.classList.contains("active")) {
+        switchTab("home");
+      }
+    }
+
+    if (isLoggedIn) {
+      statusTitle.textContent = currentUser.email || "مستخدم مسجل";
+      statusSub.textContent = isAdmin ? "وضع المشرف (Admin View)" : "وضع المستخدم (User View)";
+      roleBadge.textContent = isAdmin ? "مشرف (Admin)" : "مستخدم";
+      roleBadge.className = `role-badge ${isAdmin ? "admin" : "user"}`;
+      loginBtn.classList.add("hidden");
+      logoutBtn.classList.remove("hidden");
+    } else {
+      statusTitle.textContent = "دخول المشرفين";
+      statusSub.textContent = "تسجيل الدخول مخصص للمشرفين فقط — لا تحتاج للتسجيل إذا كنت مستخدمًا عاديًا";
+      roleBadge.classList.add("hidden");
+      loginBtn.classList.remove("hidden");
+      logoutBtn.classList.add("hidden");
+    }
+  }
+
+  async function applySession(session) {
+    const sessionKey = session?.user?.id || "anon";
+    if (sessionKey === lastAppliedSessionKey) return;
+    lastAppliedSessionKey = sessionKey;
+
+    if (session?.user) {
+      currentUser = session.user;
+      const userEmail = (session.user.email || "").trim().toLowerCase();
+      currentUserRole = userEmail === ADMIN_EMAIL.trim().toLowerCase() ? "admin" : "user";
+    } else {
+      currentUser = null;
+      currentUserRole = null;
+    }
+    updateAuthUI();
+  }
+
+  function renderAnnouncement() {
+    const annBar = document.getElementById("homeAnnouncementBar");
+    const annText = document.getElementById("homeAnnouncementText");
+    if (!annBar || !annText) return;
+
+    if (announcementData.is_active && announcementData.text) {
+      annText.textContent = announcementData.text;
+      annBar.classList.remove("hidden");
+    } else {
+      annText.textContent = "";
+      annBar.classList.add("hidden");
+    }
+    refreshIcons();
+  }
+
+  function notifyAnnouncementIfNew(text, isActive) {
+    const clean = (text || "").trim();
+    if (!isActive || !clean) return;
+    const lastNotified = localStorage.getItem("fisha_last_announcement_notified");
+    if (lastNotified === clean) return;
+    localStorage.setItem("fisha_last_announcement_notified", clean);
+    triggerLocalNotification("تنبيه هام", clean);
+  }
+
+  function subscribeAnnouncementRealtime() {
+    const sb = getSb();
+    if (!sb || typeof sb.channel !== "function") return;
+    sb.channel("site-announcements-realtime")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "site_announcements" },
+        (payload) => {
+          const row = payload?.new;
+          if (!row) return;
+          announcementData = {
+            id: row.id ?? announcementData.id,
+            text: row.text ?? row.announcement_text ?? "",
+            is_active: Boolean(row.is_active ?? row.announcement_active),
+          };
+          renderAnnouncement();
+          notifyAnnouncementIfNew(announcementData.text, announcementData.is_active);
+          if (currentUserRole === "admin") renderAdminAnnouncement();
+        }
+      )
+      .subscribe();
+  }
+
+  async function trackAndLoadSiteViews() {
+    const sb = getSb();
+    if (!sb) return;
+    try {
+      const { data, error } = await sb
+        .from("site_stats")
+        .select("id, views_count")
+        .eq("id", 1)
+        .maybeSingle();
+
+      if (error || !data) return;
+
+      let currentViews = Number(data.views_count || 0);
+      if (!sessionStorage.getItem("fisha_view_counted")) {
+        const nextViews = currentViews + 1;
+        const { error: upErr } = await sb
+          .from("site_stats")
+          .update({ views_count: nextViews })
+          .eq("id", 1);
+        if (!upErr) {
+          currentViews = nextViews;
+          sessionStorage.setItem("fisha_view_counted", "1");
+        }
+      }
+
+      const badge = document.getElementById("adminViewsBadge");
+      const countEl = document.getElementById("adminViewsCount");
+      if (countEl) countEl.textContent = currentViews.toLocaleString("ar-EG");
+      if (badge) badge.classList.toggle("hidden", currentUserRole !== "admin");
+    } catch {
+      // Ignore if site_stats table is not configured yet
+    }
+  }
+
+  async function loadSupabaseTables() {
+    const sb = getSb();
+    if (!sb) return;
+    try {
+      const [faresRes, annRes, ambRes, bloodRes, pharmRes, workersRes] = await Promise.all([
+        sb.from("fares").select("*"),
+        sb.from("site_announcements").select("*").limit(1).maybeSingle(),
+        sb.from("ambulance_status").select("*").order("id", { ascending: true }).limit(1).maybeSingle(),
+        sb.from("blood_donors").select("*").order("id", { ascending: false }),
+        sb.from("pharmacies").select("*").order("id", { ascending: false }),
+        sb.from("workers").select("*").order("id", { ascending: false }),
+      ]);
+
+      if (!faresRes.error && Array.isArray(faresRes.data)) {
+        state.fares = faresRes.data;
+        renderFares();
+        if (currentUserRole === "admin") renderAdminFaresCrud();
+      } else if (faresRes.error) {
+        console.warn("fares load error:", faresRes.error.message);
+      }
+
+      if (!annRes.error && annRes.data) {
+        announcementData = {
+          id: annRes.data.id ?? null,
+          text: annRes.data.text ?? annRes.data.announcement_text ?? "",
+          is_active: Boolean(annRes.data.is_active ?? annRes.data.announcement_active),
+        };
+        renderAnnouncement();
+        notifyAnnouncementIfNew(announcementData.text, announcementData.is_active);
+        if (currentUserRole === "admin") renderAdminAnnouncement();
+      } else if (annRes.error) {
+        console.warn("site_announcements load error:", annRes.error.message);
+      }
+
+      if (!ambRes.error && ambRes.data) {
+        const rawAvail = ambRes.data.is_available;
+        ambulanceStatus = {
+          id: ambRes.data.id ?? 1,
+          is_available: rawAvail === true || rawAvail === "true",
+          note: ambRes.data.note || "",
+        };
+        renderAmbulance();
+        if (currentUserRole === "admin") renderAdminAmbulance();
+      } else {
+        if (ambRes.error) {
+          console.warn("ambulance_status load error:", ambRes.error.message);
+        } else {
+          console.warn("ambulance_status: no row found in table");
+        }
+      }
+
+      if (!bloodRes.error && Array.isArray(bloodRes.data)) {
+        state.blood_donors = bloodRes.data;
+        renderBloodDonors();
+        if (currentUserRole === "admin") renderAdminBloodCrud();
+      } else if (bloodRes.error) {
+        console.warn("blood_donors load error:", bloodRes.error.message);
+      }
+
+      if (!pharmRes.error && Array.isArray(pharmRes.data)) {
+        state.pharmacies = pharmRes.data;
+        renderPharmacies();
+        if (currentUserRole === "admin") renderAdminPharmaciesCrud();
+      } else if (pharmRes.error) {
+        console.warn("pharmacies load error:", pharmRes.error.message);
+      }
+
+      if (!workersRes.error && Array.isArray(workersRes.data)) {
+        state.workers = workersRes.data;
+      } else {
+        state.workers = [];
+        if (workersRes.error) console.warn("workers load error:", workersRes.error.message);
+      }
+      renderWorkers();
+      if (currentUserRole === "admin") renderAdminWorkersCrud();
+    } catch (err) {
+      console.warn("Supabase fetch failed:", err);
+    }
+  }
+
+  async function handleLogout() {
+    const sb = getSb();
+    if (!sb) return;
+    await sb.auth.signOut();
+    await applySession(null);
+    showToast("تم تسجيل الخروج", "info");
+  }
+
+  function openLoginModal() {
+    document.getElementById("loginError").classList.add("hidden");
+    document.getElementById("loginModal").classList.remove("hidden");
+  }
+
+  function initAuth() {
+    const sb = getSb();
+
+    document.getElementById("authBtn").addEventListener("click", () => {
+      if (currentUser) {
+        switchTab("more");
+      } else {
+        openLoginModal();
+      }
+    });
+
+    document.getElementById("accountLoginBtn").addEventListener("click", openLoginModal);
+    document.getElementById("accountLogoutBtn").addEventListener("click", handleLogout);
+    document.getElementById("headerLogoutBtn").addEventListener("click", handleLogout);
+    document.getElementById("adminLogoutBtn").addEventListener("click", handleLogout);
+
+    document.getElementById("loginForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!sb) {
+        showToast("تعذر الاتصال بـ Supabase", "error");
+        return;
+      }
+
+      const email = document.getElementById("loginEmail").value.trim();
+      const password = document.getElementById("loginPassword").value;
+      const errEl = document.getElementById("loginError");
+      const submitBtn = document.getElementById("loginSubmitBtn");
+
+      errEl.classList.add("hidden");
+      submitBtn.disabled = true;
+
+      try {
+        const { data, error } = await sb.auth.signInWithPassword({ email, password });
+        if (error) {
+          errEl.textContent = "بيانات الدخول غير صحيحة أو الحساب غير موجود.";
+          errEl.classList.remove("hidden");
+          return;
+        }
+
+        await applySession(data.session);
+        await loadSupabaseTables();
+        document.getElementById("loginModal").classList.add("hidden");
+        document.getElementById("loginForm").reset();
+        showToast(
+          currentUserRole === "admin" ? "مرحبًا بك أيها المشرف" : "تم تسجيل الدخول بنجاح",
+          "success"
+        );
+      } catch {
+        errEl.textContent = "حدث خطأ أثناء تسجيل الدخول. حاول مرة أخرى.";
+        errEl.classList.remove("hidden");
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+
+    if (sb) {
+      sb.auth.getSession().then(({ data }) => {
+        applySession(data?.session || null);
+      });
+
+      sb.auth.onAuthStateChange((_event, session) => {
+        applySession(session);
+      });
+    } else {
+      updateAuthUI();
+    }
+  }
+
+  // ==================== ADMIN SUPABASE CRUD ====================
+  function renderAdminFaresCrud() {
+    const wrap = document.getElementById("adminFaresCrudList");
+    if (!wrap) return;
+    if (!state.fares.length) {
+      wrap.innerHTML = `<p class="helper-text">لا توجد بيانات أجرة حاليًا.</p>`;
+      return;
+    }
+    wrap.innerHTML = state.fares
+      .map((f) => {
+        const fromVal = f.from_location || f.origin || f.from_place || "فيشا بنا";
+        const toVal = f.to_location || f.destination || f.to_place || "";
+        return `
+      <div class="admin-crud-item">
+        <div class="admin-crud-item-info">
+          <strong>${fromVal} ← ${toVal}</strong>
+          <span>السعر: ${f.price}${f.updated_at ? " • " + f.updated_at : ""}</span>
+        </div>
+        <div class="admin-item-actions">
+          <button type="button" class="btn-icon-edit edit-fare-btn" data-id="${f.id}" title="تعديل"><i data-lucide="pencil"></i> تعديل</button>
+          <button type="button" class="btn-icon-delete delete-fare-btn" data-id="${f.id}" title="حذف"><i data-lucide="trash-2"></i> حذف</button>
+        </div>
+      </div>
+    `;
+      })
+      .join("");
+
+    wrap.querySelectorAll(".edit-fare-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const f = state.fares.find((item) => String(item.id) === String(btn.dataset.id));
+        if (!f) return;
+        editingFareId = f.id;
+        document.getElementById("adminFareFrom").value = f.from_location || f.origin || f.from_place || "فيشا بنا";
+        document.getElementById("adminFareTo").value = f.to_location || f.destination || f.to_place || "";
+        document.getElementById("adminFarePrice").value = f.price || "";
+        document.getElementById("adminFareFormTitle").textContent = "تعديل تعريفة الأجرة";
+        document.getElementById("adminFareSubmitBtn").textContent = "حفظ التعديل";
+        document.getElementById("adminFareCancelBtn").classList.remove("hidden");
+      });
+    });
+
+    wrap.querySelectorAll(".delete-fare-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        if (currentUserRole !== "admin") return;
+        const sb = getSb();
+        if (!sb) return;
+        const { error } = await sb.from("fares").delete().eq("id", btn.dataset.id);
+        if (error) {
+          showToast("تعذر حذف الأجرة: " + error.message, "error");
+          return;
+        }
+        showToast("تم حذف خط الأجرة", "success");
+        await loadSupabaseTables();
+      });
+    });
+
+    refreshIcons();
+  }
+
+  function openAdminWorkersTab(workerToEdit = null) {
+    if (currentUserRole !== "admin") return;
+    switchTab("admin");
+    const workersTabBtn = document.querySelector('#adminTabs .seg-btn[data-admintab="workers"]');
+    if (workersTabBtn) workersTabBtn.click();
+    if (workerToEdit) {
+      editingWorkerId = workerToEdit.id;
+      document.getElementById("adminWorkerName").value = workerToEdit.name || "";
+      document.getElementById("adminWorkerProfession").value = workerToEdit.profession || "";
+      document.getElementById("adminWorkerPhone").value = workerToEdit.phone || "";
+      document.getElementById("adminWorkerNotes").value = workerToEdit.notes || "";
+      document.getElementById("adminWorkerFormTitle").textContent = "تعديل بيانات العامل";
+      document.getElementById("adminWorkerSubmitBtn").textContent = "حفظ التعديل";
+      document.getElementById("adminWorkerCancelBtn").classList.remove("hidden");
+    } else {
+      resetWorkerForm();
+    }
+  }
+
+  function resetWorkerForm() {
+    editingWorkerId = null;
+    const form = document.getElementById("adminWorkerForm");
+    if (form) form.reset();
+    const title = document.getElementById("adminWorkerFormTitle");
+    if (title) title.textContent = "إضافة عامل / مهني جديد";
+    const btn = document.getElementById("adminWorkerSubmitBtn");
+    if (btn) btn.textContent = "إضافة عامل";
+    const cancelBtn = document.getElementById("adminWorkerCancelBtn");
+    if (cancelBtn) cancelBtn.classList.add("hidden");
+  }
+
+  function renderAdminWorkersCrud() {
+    const wrap = document.getElementById("adminWorkersCrudList");
+    if (!wrap) return;
+    if (!state.workers.length) {
+      wrap.innerHTML = `<p class="helper-text">لا توجد بيانات للعرض</p>`;
+      return;
+    }
+    wrap.innerHTML = state.workers
+      .map((w) => {
+        const hasValidId = w.id !== undefined && w.id !== null && !String(w.id).startsWith("csv_");
+        return `
+      <div class="admin-crud-item">
+        <div class="admin-crud-item-info">
+          <strong>${w.name}</strong>
+          <span>${w.profession || ""}${w.phone ? " • " + w.phone : ""}${w.notes ? " • " + w.notes : ""}</span>
+        </div>
+        ${
+          hasValidId && currentUserRole === "admin"
+            ? `<div class="admin-item-actions">
+          <button type="button" class="btn-icon-edit edit-worker-btn" data-id="${w.id}" title="تعديل"><i data-lucide="pencil"></i> تعديل</button>
+          <button type="button" class="btn-icon-delete delete-worker-btn" data-id="${w.id}" title="حذف"><i data-lucide="trash-2"></i> حذف</button>
+        </div>`
+            : ""
+        }
+      </div>
+    `;
+      })
+      .join("");
+
+    wrap.querySelectorAll(".edit-worker-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (currentUserRole !== "admin") return;
+        const w = state.workers.find((item) => String(item.id) === String(btn.dataset.id));
+        if (!w) {
+          showToast("تعذر العثور على بيانات العامل", "error");
+          return;
+        }
+        editingWorkerId = w.id;
+        document.getElementById("adminWorkerName").value = w.name || "";
+        document.getElementById("adminWorkerProfession").value = w.profession || "";
+        document.getElementById("adminWorkerPhone").value = w.phone || "";
+        document.getElementById("adminWorkerNotes").value = w.notes || "";
+        document.getElementById("adminWorkerFormTitle").textContent = "تعديل بيانات العامل";
+        document.getElementById("adminWorkerSubmitBtn").textContent = "حفظ التعديل";
+        document.getElementById("adminWorkerCancelBtn").classList.remove("hidden");
+      });
+    });
+
+    wrap.querySelectorAll(".delete-worker-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        if (currentUserRole !== "admin") return;
+        const targetId = btn.dataset.id;
+        if (!targetId || String(targetId).startsWith("csv_")) {
+          showToast("معرّف العامل غير صالح للحذف", "error");
+          return;
+        }
+        if (!window.confirm("هل أنت متأكد من حذف هذا العامل؟")) return;
+        const sb = getSb();
+        if (!sb) return;
+        const { error } = await sb.from("workers").delete().eq("id", targetId);
+        if (error) {
+          showToast("تعذر حذف العامل: " + error.message, "error");
+          return;
+        }
+        showToast("تم حذف العامل بنجاح", "success");
+        await loadSupabaseTables();
+      });
+    });
+
+    refreshIcons();
+  }
+
+  function renderAdminAnnouncement() {
+    const annInput = document.getElementById("adminAnnouncementText");
+    const annToggle = document.getElementById("adminAnnouncementActive");
+    if (!annInput || !annToggle) return;
+    annInput.value = announcementData.text || "";
+    annToggle.checked = Boolean(announcementData.is_active);
+  }
+
+  function updateAdminAmbulanceLabel(isAvail) {
+    const label = document.getElementById("adminAmbulanceToggleLabel");
+    if (!label) return;
+    label.textContent = isAvail ? "الإسعاف متاحة الآن" : "الإسعاف غير متاحة حاليًا";
+    label.style.color = isAvail ? "var(--emerald-dark)" : "var(--danger)";
+  }
+
+  function renderAdminAmbulance() {
+    const toggle = document.getElementById("adminAmbulanceAvailable");
+    const noteInput = document.getElementById("adminAmbulanceNote");
+    if (!toggle || !noteInput) return;
+    toggle.checked = Boolean(ambulanceStatus.is_available);
+    noteInput.value = ambulanceStatus.note || "";
+    updateAdminAmbulanceLabel(toggle.checked);
+  }
+
+  function resetFareForm() {
+    editingFareId = null;
+    document.getElementById("adminFareForm").reset();
+    document.getElementById("adminFareFormTitle").textContent = "إضافة خط / أجرة جديدة";
+    document.getElementById("adminFareSubmitBtn").textContent = "إضافة أجرة";
+    document.getElementById("adminFareCancelBtn").classList.add("hidden");
+  }
+
+  function resetBloodForm() {
+    editingBloodId = null;
+    const form = document.getElementById("adminBloodForm");
+    if (form) form.reset();
+    const title = document.getElementById("adminBloodFormTitle");
+    if (title) title.textContent = "إضافة متبرع بالدم";
+    const btn = document.getElementById("adminBloodSubmitBtn");
+    if (btn) btn.textContent = "إضافة متبرع";
+    const cancelBtn = document.getElementById("adminBloodCancelBtn");
+    if (cancelBtn) cancelBtn.classList.add("hidden");
+  }
+
+  function renderAdminBloodCrud() {
+    renderBloodStats("adminBloodStatsPanel");
+    const wrap = document.getElementById("adminBloodCrudList");
+    if (!wrap) return;
+    if (!state.blood_donors.length) {
+      wrap.innerHTML = `<p class="helper-text">لا يوجد متبرعون مسجلون حاليًا.</p>`;
+      return;
+    }
+    wrap.innerHTML = state.blood_donors
+      .map((d) => {
+        const displayName = escapeHtml(d.name || "");
+        const normType = escapeHtml(normalizeBloodType(d.blood_type));
+        const hasValidId = isRealDbId(d.id);
+        const metaParts = [];
+        if (d.age) metaParts.push(`${escapeHtml(d.age)} سنة`);
+        if (d.phone) metaParts.push(escapeHtml(d.phone));
+        return `
+      <div class="admin-crud-item">
+        <div class="admin-crud-item-info">
+          <strong>${displayName} <span class="blood-badge" style="font-size:0.72rem;padding:2px 7px;margin-inline-start:6px;">${normType}</span></strong>
+          <span>${metaParts.join(" • ")}</span>
+        </div>
+        ${
+          hasValidId
+            ? `<div class="admin-item-actions">
+          <button type="button" class="btn-icon-edit edit-blood-btn" data-id="${escapeHtml(d.id)}" title="تعديل"><i data-lucide="pencil"></i> تعديل</button>
+          <button type="button" class="btn-icon-delete delete-blood-btn" data-id="${escapeHtml(d.id)}" title="حذف"><i data-lucide="trash-2"></i> حذف</button>
+        </div>`
+            : ""
+        }
+      </div>
+    `;
+      })
+      .join("");
+
+    wrap.querySelectorAll(".edit-blood-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const d = state.blood_donors.find((item) => String(item.id) === String(btn.dataset.id));
+        if (!d || !isRealDbId(d.id)) {
+          showToast("معرّف المتبرع غير صالح للتعديل", "error");
+          return;
+        }
+        editingBloodId = d.id;
+        document.getElementById("adminBloodName").value = d.name || "";
+        document.getElementById("adminBloodAge").value = d.age || "";
+        document.getElementById("adminBloodType").value = normalizeBloodType(d.blood_type);
+        document.getElementById("adminBloodPhone").value = d.phone || "";
+        document.getElementById("adminBloodFormTitle").textContent = "تعديل بيانات متبرع";
+        document.getElementById("adminBloodSubmitBtn").textContent = "حفظ التعديل";
+        document.getElementById("adminBloodCancelBtn").classList.remove("hidden");
+      });
+    });
+
+    wrap.querySelectorAll(".delete-blood-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        if (currentUserRole !== "admin") return;
+        const targetId = btn.dataset.id;
+        if (!isRealDbId(targetId)) {
+          showToast("معرّف المتبرع غير صالح للحذف", "error");
+          return;
+        }
+        if (!window.confirm("هل أنت متأكد من حذف هذا المتبرع؟")) return;
+        const sb = getSb();
+        if (!sb) return;
+        const { error } = await sb.from("blood_donors").delete().eq("id", targetId);
+        if (error) {
+          showToast("تعذر حذف المتبرع: " + error.message, "error");
+          return;
+        }
+        removeMyDonorId(targetId);
+        showToast("تم حذف المتبرع بنجاح", "success");
+        await loadSupabaseTables();
+      });
+    });
+
+    refreshIcons();
+  }
+
+  function togglePharmacyHoursFields(is24h) {
+    const wrap = document.getElementById("adminPharmacyHoursWrap");
+    const openInput = document.getElementById("adminPharmacyOpenTime");
+    const closeInput = document.getElementById("adminPharmacyCloseTime");
+    if (!wrap || !openInput || !closeInput) return;
+    wrap.classList.toggle("hidden", is24h);
+    openInput.disabled = is24h;
+    closeInput.disabled = is24h;
+    openInput.required = !is24h;
+    closeInput.required = !is24h;
+  }
+
+  function resetPharmacyForm() {
+    editingPharmacyId = null;
+    const form = document.getElementById("adminPharmacyForm");
+    if (form) form.reset();
+    togglePharmacyHoursFields(false);
+    const title = document.getElementById("adminPharmacyFormTitle");
+    if (title) title.textContent = "إضافة صيدلية جديدة";
+    const btn = document.getElementById("adminPharmacySubmitBtn");
+    if (btn) btn.textContent = "إضافة صيدلية";
+    const cancelBtn = document.getElementById("adminPharmacyCancelBtn");
+    if (cancelBtn) cancelBtn.classList.add("hidden");
+  }
+
+  function isValidUuid(val) {
+    return typeof val === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(val.trim());
+  }
+
+  function renderAdminPharmaciesCrud() {
+    const wrap = document.getElementById("adminPharmaciesCrudList");
+    if (!wrap) return;
+    if (!state.pharmacies.length) {
+      wrap.innerHTML = `<p class="helper-text">لا توجد صيدليات مضافة بعد.</p>`;
+      return;
+    }
+    wrap.innerHTML = state.pharmacies
+      .map((p) => {
+        const is24h = p.is_24h === true || p.is_24h === "true";
+        const isCsv = !p.id || String(p.id).startsWith("csv_") || !isValidUuid(String(p.id));
+        const cleanAddress = typeof p.address === "string" ? p.address.trim() : "";
+        return `
+      <div class="admin-crud-item">
+        <div class="admin-crud-item-info">
+          <strong>${p.name}${is24h ? ' <span class="badge-pill badge-success" style="font-size:0.68rem;padding:2px 7px;margin-inline-start:6px;">24 ساعة</span>' : ""}</strong>
+          <span>${p.phone || ""}${cleanAddress ? " • " + cleanAddress : ""}</span>
+        </div>
+        ${
+          !isCsv
+            ? `<div class="admin-item-actions">
+          <button type="button" class="btn-icon-edit edit-pharmacy-btn" data-id="${p.id}" title="تعديل"><i data-lucide="pencil"></i> تعديل</button>
+          <button type="button" class="btn-icon-delete delete-pharmacy-btn" data-id="${p.id}" title="حذف"><i data-lucide="trash-2"></i> حذف</button>
+        </div>`
+            : ""
+        }
+      </div>
+    `;
+      })
+      .join("");
+
+    wrap.querySelectorAll(".edit-pharmacy-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const p = state.pharmacies.find((item) => String(item.id) === String(btn.dataset.id));
+        if (!p || !isValidUuid(String(p.id))) {
+          showToast("لا يمكن تعديل هذا السجل لأنه غير محفوظ في قاعدة البيانات", "error");
+          return;
+        }
+        editingPharmacyId = p.id;
+        document.getElementById("adminPharmacyName").value = p.name || "";
+        document.getElementById("adminPharmacyPhone").value = p.phone || "";
+        document.getElementById("adminPharmacyAddress").value = p.address || "";
+        const is24h = p.is_24h === true || p.is_24h === "true";
+        document.getElementById("adminPharmacy24h").checked = is24h;
+        document.getElementById("adminPharmacyOpenTime").value = p.open_time ? String(p.open_time).slice(0, 5) : "";
+        document.getElementById("adminPharmacyCloseTime").value = p.close_time ? String(p.close_time).slice(0, 5) : "";
+        togglePharmacyHoursFields(is24h);
+        document.getElementById("adminPharmacyFormTitle").textContent = "تعديل بيانات الصيدلية";
+        document.getElementById("adminPharmacySubmitBtn").textContent = "حفظ التعديل";
+        document.getElementById("adminPharmacyCancelBtn").classList.remove("hidden");
+      });
+    });
+
+    wrap.querySelectorAll(".delete-pharmacy-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        if (currentUserRole !== "admin") return;
+        const targetId = btn.dataset.id;
+        if (!isValidUuid(String(targetId))) {
+          showToast("لا يمكن حذف سجل من ملف CSV الاحتياطي", "error");
+          return;
+        }
+        const sb = getSb();
+        if (!sb) return;
+        const { error } = await sb.from("pharmacies").delete().eq("id", targetId);
+        if (error) {
+          showToast("تعذر حذف الصيدلية: " + error.message, "error");
+          return;
+        }
+        showToast("تم حذف الصيدلية بنجاح", "success");
+        await loadSupabaseTables();
+      });
+    });
+
+    refreshIcons();
+  }
+
+  function initAdminCrud() {
+    document.querySelectorAll("#adminTabs .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#adminTabs .seg-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        const target = btn.dataset.admintab;
+        document.querySelectorAll(".admin-tab-pane").forEach((pane) => {
+          const isMatch = pane.id === `adminTab-${target}`;
+          pane.classList.toggle("active", isMatch);
+          pane.classList.toggle("hidden", !isMatch);
+        });
+      });
+    });
+
+    document.getElementById("workersAdminAddBtn")?.addEventListener("click", () => {
+      openAdminWorkersTab(null);
+    });
+
+    document.getElementById("adminFareCancelBtn").addEventListener("click", resetFareForm);
+    document.getElementById("adminBloodCancelBtn")?.addEventListener("click", resetBloodForm);
+    document.getElementById("adminPharmacyCancelBtn")?.addEventListener("click", resetPharmacyForm);
+    document.getElementById("adminWorkerCancelBtn")?.addEventListener("click", resetWorkerForm);
+
+    document.getElementById("adminWorkerForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (currentUserRole !== "admin") return;
+      const sb = getSb();
+      if (!sb) return;
+
+      const notesVal = document.getElementById("adminWorkerNotes").value.trim();
+      const payload = {
+        name: document.getElementById("adminWorkerName").value.trim(),
+        profession: document.getElementById("adminWorkerProfession").value.trim(),
+        phone: document.getElementById("adminWorkerPhone").value.trim(),
+        notes: notesVal || null,
+      };
+
+      const { error } = editingWorkerId
+        ? await sb.from("workers").update(payload).eq("id", editingWorkerId)
+        : await sb.from("workers").insert(payload);
+
+      if (error) {
+        showToast("تعذر حفظ بيانات العامل: " + error.message, "error");
+        return;
+      }
+      showToast(editingWorkerId ? "تم تحديث بيانات العامل" : "تمت إضافة العامل بنجاح", "success");
+      resetWorkerForm();
+      await loadSupabaseTables();
+    });
+
+    document.getElementById("adminBloodForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (currentUserRole !== "admin") return;
+      const sb = getSb();
+      if (!sb) return;
+
+      const ageVal = document.getElementById("adminBloodAge").value.trim();
+      const payload = {
+        name: document.getElementById("adminBloodName").value.trim(),
+        age: ageVal ? Number(ageVal) : null,
+        blood_type: normalizeBloodType(document.getElementById("adminBloodType").value),
+        phone: document.getElementById("adminBloodPhone").value.trim(),
+      };
+
+      if (editingBloodId && !isRealDbId(editingBloodId)) {
+        showToast("معرّف المتبرع غير صالح للتعديل في قاعدة البيانات", "error");
+        return;
+      }
+
+      const { error } = editingBloodId
+        ? await sb.from("blood_donors").update(payload).eq("id", editingBloodId)
+        : await sb.from("blood_donors").insert(payload);
+
+      if (error) {
+        showToast("تعذر حفظ بيانات المتبرع: " + error.message, "error");
+        return;
+      }
+      showToast(editingBloodId ? "تم تحديث بيانات المتبرع" : "تمت إضافة المتبرع بنجاح", "success");
+      resetBloodForm();
+      await loadSupabaseTables();
+    });
+
+    document.getElementById("adminPharmacy24h")?.addEventListener("change", (e) => {
+      togglePharmacyHoursFields(e.target.checked);
+    });
+
+    document.getElementById("adminPharmacyForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (currentUserRole !== "admin") return;
+      const sb = getSb();
+      if (!sb) return;
+
+      const is24h = document.getElementById("adminPharmacy24h").checked;
+      const addressVal = document.getElementById("adminPharmacyAddress").value.trim();
+      const payload = {
+        name: document.getElementById("adminPharmacyName").value.trim(),
+        phone: document.getElementById("adminPharmacyPhone").value.trim(),
+        address: addressVal || null,
+        is_24h: is24h,
+        open_time: is24h ? null : document.getElementById("adminPharmacyOpenTime").value || null,
+        close_time: is24h ? null : document.getElementById("adminPharmacyCloseTime").value || null,
+      };
+
+      if (editingPharmacyId && !isValidUuid(String(editingPharmacyId))) {
+        showToast("معرّف الصيدلية غير صالح للتعديل في قاعدة البيانات", "error");
+        return;
+      }
+
+      const { error } = editingPharmacyId
+        ? await sb.from("pharmacies").update(payload).eq("id", editingPharmacyId)
+        : await sb.from("pharmacies").insert(payload);
+
+      if (error) {
+        showToast("تعذر حفظ بيانات الصيدلية: " + error.message, "error");
+        return;
+      }
+      showToast(editingPharmacyId ? "تم تحديث بيانات الصيدلية" : "تمت إضافة الصيدلية بنجاح", "success");
+      resetPharmacyForm();
+      await loadSupabaseTables();
+    });
+
+    document.getElementById("adminFareForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (currentUserRole !== "admin") return;
+      const sb = getSb();
+      if (!sb) return;
+
+      const todayStr = new Date().toISOString().split("T")[0];
+      const payload = {
+        from_location: document.getElementById("adminFareFrom").value.trim(),
+        to_location: document.getElementById("adminFareTo").value.trim(),
+        price: document.getElementById("adminFarePrice").value.trim(),
+        updated_at: todayStr,
+      };
+
+      const { error } = editingFareId
+        ? await sb.from("fares").update(payload).eq("id", editingFareId)
+        : await sb.from("fares").insert(payload);
+
+      if (error) {
+        showToast("تعذر حفظ الأجرة: " + error.message, "error");
+        return;
+      }
+      showToast(editingFareId ? "تم تحديث الأجرة" : "تمت إضافة الأجرة", "success");
+      resetFareForm();
+      await loadSupabaseTables();
+    });
+
+    document.getElementById("adminAnnouncementForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (currentUserRole !== "admin") return;
+      const sb = getSb();
+      if (!sb) return;
+
+      const payload = {
+        text: document.getElementById("adminAnnouncementText").value.trim() || "",
+        is_active: document.getElementById("adminAnnouncementActive").checked,
+      };
+
+      const { error } = announcementData.id !== null && announcementData.id !== undefined
+        ? await sb.from("site_announcements").update(payload).eq("id", announcementData.id)
+        : await sb.from("site_announcements").insert(payload);
+
+      if (error) {
+        showToast("تعذر حفظ الإعلان: " + error.message, "error");
+        return;
+      }
+
+      showToast("تم حفظ الإعلان بنجاح", "success");
+      await loadSupabaseTables();
+    });
+
+    const ambToggle = document.getElementById("adminAmbulanceAvailable");
+    if (ambToggle) {
+      ambToggle.addEventListener("change", () => {
+        updateAdminAmbulanceLabel(ambToggle.checked);
+      });
+    }
+
+    document.getElementById("adminAmbulanceForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (currentUserRole !== "admin") return;
+      const sb = getSb();
+      if (!sb) return;
+
+      const payload = {
+        is_available: document.getElementById("adminAmbulanceAvailable").checked,
+        note: document.getElementById("adminAmbulanceNote").value.trim() || null,
+      };
+
+      const targetId = ambulanceStatus.id ?? 1;
+      const { data: updatedRows, error } = await sb
+        .from("ambulance_status")
+        .update(payload)
+        .eq("id", targetId)
+        .select();
+
+      if (error) {
+        showToast("تعذر تحديث حالة الإسعاف: " + error.message, "error");
+        return;
+      }
+
+      if (!updatedRows || updatedRows.length === 0) {
+        const { error: upsertErr } = await sb
+          .from("ambulance_status")
+          .upsert({ id: targetId, ...payload });
+        if (upsertErr) {
+          showToast("تعذر حفظ حالة الإسعاف: " + upsertErr.message, "error");
+          return;
+        }
+      }
+
+      ambulanceStatus = { id: targetId, ...payload };
+      renderAmbulance();
+      showToast("تم تحديث حالة الإسعاف بنجاح", "success");
+      await loadSupabaseTables();
+    });
+  }
+
+  function initModals() {
+    document.getElementById("notifBellBtn").addEventListener("click", () => {
+      renderNotificationsModal();
+      document.getElementById("notificationsModal").classList.remove("hidden");
+    });
+
+    const openAdminPage = () => {
+      if (currentUserRole !== "admin") {
+        showToast("هذه اللوحة متاحة للمشرفين فقط", "error");
+        return;
+      }
+      renderAdminFaresCrud();
+      renderAdminBloodCrud();
+      renderAdminPharmaciesCrud();
+      renderAdminWorkersCrud();
+      renderAdminAnnouncement();
+      renderAdminAmbulance();
+      switchTab("admin");
+    };
+
+    document.getElementById("headerAdminBtn").addEventListener("click", openAdminPage);
+    document.getElementById("openAdminModalBtn").addEventListener("click", openAdminPage);
+
+    document.querySelectorAll(".close-modal").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.getElementById(btn.dataset.close).classList.add("hidden");
+      });
+    });
+  }
+
+  // ==================== BOOTSTRAP ====================
+  function init() {
+    initNavigation();
+    renderBranding();
+    renderEventBanner();
+    renderPrayerTimesList();
+    initPrayerControls();
+    initAdhkarChips();
+    renderAdhkar();
+    renderAmbulance();
+    initBloodFilter();
+    renderBloodDonors();
+    renderPharmacies();
+    renderFares();
+    initWorkersFilter();
+    renderWorkers();
+    initCopyButtons();
+    initModals();
+    initAdminCrud();
+    initAuth();
+    loadSupabaseTables();
+    subscribeAnnouncementRealtime();
+    trackAndLoadSiteViews();
+
+    updateClockAndPrayers();
+    setInterval(() => {
+      if (!document.hidden) updateClockAndPrayers();
+    }, 1000);
+    setInterval(() => {
+      if (!document.hidden) renderPharmacies();
+    }, 60000);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) {
+        updateClockAndPrayers();
+        renderPharmacies();
+      }
+    });
+    refreshIcons();
+  }
+
+  document.addEventListener("DOMContentLoaded", init);
+})();
