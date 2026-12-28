@@ -1,4 +1,4 @@
-// Default seed data for Fisha Bana Village App (MVP)
+// Default seed data for Fisha Bana Village App
 const DEFAULT_APP_DATA = {
   app_settings: {
     initiative_name: "اتحاد شباب فيشا بنا; مبادرة فاعل خير",
@@ -51,64 +51,11 @@ const DEFAULT_APP_DATA = {
     ],
   },
 
-  clinic_bookings: [],
-
-  blood_donors: [
-    { id: "b1", name: "أحمد محمود السيد", blood_type: "O+", phone: "01023456789", last_donation_date: "2026-08-15" },
-    { id: "b2", name: "إسلام عبد الرحمن", blood_type: "A+", phone: "01034567890", last_donation_date: "2026-09-02" },
-    { id: "b3", name: "كريم حسن علي", blood_type: "B+", phone: "01122334455", last_donation_date: "2026-07-20" },
-    { id: "b4", name: "مصطفى إبراهيم", blood_type: "O-", phone: "01234567891", last_donation_date: "2026-10-01" },
-    { id: "b5", name: "يوسف سامي", blood_type: "AB+", phone: "01099887766", last_donation_date: "2026-06-11" },
-    { id: "b6", name: "طارق فوزي", blood_type: "A-", phone: "01555443322", last_donation_date: "2026-09-19" },
-  ],
-
-  pharmacies: [
-    {
-      id: "p1",
-      name: "صيدلية د. محمد عبد الله",
-      phone: "01022113344",
-      address: "شارع المسجد الكبير — فيشا بنا",
-      status: "open",
-      working_hours: "9 ص - 12 ص",
-    },
-    {
-      id: "p2",
-      name: "صيدلية الشفاء",
-      phone: "01055667788",
-      address: "أمام الوحدة الصحية — فيشا بنا",
-      status: "on_call",
-      working_hours: "نبطشية 24 ساعة",
-    },
-    {
-      id: "p3",
-      name: "صيدلية الرحمة",
-      phone: "01144556677",
-      address: "طريق المنصورة — مدخل القرية",
-      status: "closed",
-      working_hours: "10 ص - 10 م",
-    },
-  ],
-
-  donations: [
-    {
-      id: "d1",
-      donor_name: "فاعل خير",
-      phone: "01012345678",
-      description: "بطاطين شتوية جديدة (عدد 4) للتسليم للأسر الأولى بالرعاية",
-      image_urls: [],
-      status: "available", // pending | available | claimed
-      created_at: "منذ يومين",
-    },
-  ],
-
+  // Supabase-backed directories (empty by default so no fake records flash before live fetch)
+  blood_donors: [],
+  pharmacies: [],
   workers: [],
-
-  fares: [
-    { id: "f1", destination: "المنصورة", vehicle_type: "ميكروباص", price: "15 جنيه", updated_at: "2026-12-20" },
-    { id: "f2", destination: "أجا", vehicle_type: "ميكروباص / سرفيس", price: "10 جنيه", updated_at: "2026-12-20" },
-    { id: "f3", destination: "سندوب", vehicle_type: "ميكروباص", price: "12 جنيه", updated_at: "2026-12-20" },
-    { id: "f4", destination: "مشاوير داخل القرية", vehicle_type: "توك توك", price: "10 جنيه", updated_at: "2026-12-20" },
-  ],
+  fares: [],
 
   adhkar: {
     after_prayer: [
@@ -139,10 +86,8 @@ const DEFAULT_APP_DATA = {
     {
       id: "n1",
       title: "مرحبًا بكم في تطبيق مبادرة فيشا بنا",
-      body: "يمكنك الآن حجز العيادات، متابعة حالة الإسعاف، ومعرفة مواقيت الصلاة بدون إنترنت.",
+      body: "يمكنك الآن متابعة حالة الإسعاف، فصائل الدم، الصيدليات، ومواقيت الصلاة.",
       time: "الآن",
     },
   ],
-
-  contact_messages: [],
 };

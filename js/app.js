@@ -36,12 +36,11 @@
   let currentAdhkarCat = "after_prayer";
   let currentBloodFilter = "ALL";
   let currentBloodScope = "all"; // "all" | "mine"
-  let currentPharmacyFilter = "ALL";
   let currentWorkerCat = "ALL";
-  let uploadedImagesBase64 = [];
   let lastNotifiedPrayerKey = "";
   let currentUser = null;
   let currentUserRole = null; // "admin" | "user" | null
+  let lastAppliedSessionKey = undefined;
   let editingFareId = null;
   let editingBloodId = null;
   let editingUserBloodId = null;
@@ -85,6 +84,14 @@
         window.lucide.createIcons();
       }
     });
+  }
+
+  function debounce(fn, wait = 120) {
+    let timer = null;
+    return function (...args) {
+      clearTimeout(timer);
+      timer = setTimeout(() => fn.apply(this, args), wait);
+    };
   }
 
   function addMinutesToTime(hhmm, offsetMin) {
@@ -328,17 +335,62 @@
   }
 
   // ==================== CLOCK, DATES & PRAYER TIMES (Africa/Cairo) ====================
-  function getCairoTimeParts(date = new Date()) {
-    const parts = new Intl.DateTimeFormat("en-US", {
+  // Cached Intl formatters & daily prayer schedule to avoid expensive per-second recreation
+  const cairoPartsFormatter = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Africa/Cairo",
+    hour12: false,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+
+  let hijriFormatter = null;
+  let gregorianFormatter = null;
+  try {
+    hijriFormatter = new Intl.DateTimeFormat("ar-EG-u-ca-islamic", {
       timeZone: "Africa/Cairo",
-      hour12: false,
+      day: "numeric",
+      month: "long",
       year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-    }).formatToParts(date);
+    });
+    gregorianFormatter = new Intl.DateTimeFormat("ar-EG", {
+      timeZone: "Africa/Cairo",
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+    });
+  } catch {
+    // fallback handled inline
+  }
+
+  let cachedPrayerCacheKey = "";
+  let cachedAdjustedPrayers = null;
+  let lastClockText = "";
+  let lastDatesKey = "";
+  let lastNextPrayerName = "";
+  let lastCountdownText = "";
+  let lastStripRenderKey = "";
+  let clockEls = null;
+
+  function getClockEls() {
+    if (!clockEls) {
+      clockEls = {
+        liveClock: document.getElementById("liveClock"),
+        hijriDate: document.getElementById("hijriDate"),
+        gregorianDate: document.getElementById("gregorianDate"),
+        nextPrayerName: document.getElementById("nextPrayerName"),
+        nextPrayerCountdown: document.getElementById("nextPrayerCountdown"),
+        miniPrayerStrip: document.getElementById("miniPrayerStrip"),
+      };
+    }
+    return clockEls;
+  }
+
+  function getCairoTimeParts(date = new Date()) {
+    const parts = cairoPartsFormatter.formatToParts(date);
 
     const map = {};
     for (const p of parts) {
@@ -351,38 +403,44 @@
     return { h24, m, s, dateKey };
   }
 
+  function getCachedAdjustedPrayers(dateKey) {
+    const offset = Number(state.app_settings.prayer_offset_minutes || 0);
+    const cacheKey = `${dateKey}|${offset}`;
+    if (cacheKey === cachedPrayerCacheKey && cachedAdjustedPrayers) {
+      return cachedAdjustedPrayers;
+    }
+    cachedPrayerCacheKey = cacheKey;
+    cachedAdjustedPrayers = getAdjustedPrayers();
+    return cachedAdjustedPrayers;
+  }
+
   function updateClockAndPrayers() {
     const now = new Date();
+    const els = getClockEls();
     const { h24, m: nowMin, s: nowSecPart, dateKey: cairoDateKey } = getCairoTimeParts(now);
     const h12 = h24 % 12 || 12;
     const clockMins = String(nowMin).padStart(2, "0");
     const clockSecs = String(nowSecPart).padStart(2, "0");
     const period = h24 >= 12 ? "م" : "ص";
     const timeStr = `${h12}:${clockMins}:${clockSecs} ${period}`;
-    document.getElementById("liveClock").textContent = timeStr;
-
-    try {
-      const hijri = new Intl.DateTimeFormat("ar-EG-u-ca-islamic", {
-        timeZone: "Africa/Cairo",
-        day: "numeric",
-        month: "long",
-        year: "numeric",
-      }).format(now);
-      const gregorian = new Intl.DateTimeFormat("ar-EG", {
-        timeZone: "Africa/Cairo",
-        weekday: "long",
-        day: "numeric",
-        month: "long",
-      }).format(now);
-      document.getElementById("hijriDate").textContent = hijri;
-      document.getElementById("gregorianDate").textContent = gregorian;
-    } catch {
-      document.getElementById("gregorianDate").textContent = now.toLocaleDateString("ar-EG", {
-        timeZone: "Africa/Cairo",
-      });
+    if (els.liveClock && timeStr !== lastClockText) {
+      lastClockText = timeStr;
+      els.liveClock.textContent = timeStr;
     }
 
-    const prayers = getAdjustedPrayers();
+    if (cairoDateKey !== lastDatesKey) {
+      lastDatesKey = cairoDateKey;
+      try {
+        if (els.hijriDate && hijriFormatter) els.hijriDate.textContent = hijriFormatter.format(now);
+        if (els.gregorianDate && gregorianFormatter) els.gregorianDate.textContent = gregorianFormatter.format(now);
+      } catch {
+        if (els.gregorianDate) {
+          els.gregorianDate.textContent = now.toLocaleDateString("ar-EG", { timeZone: "Africa/Cairo" });
+        }
+      }
+    }
+
+    const prayers = getCachedAdjustedPrayers(cairoDateKey);
     const nowSec = h24 * 3600 + nowMin * 60 + nowSecPart;
 
     let nextPrayer = null;
@@ -419,19 +477,30 @@
     }
 
     if (nextPrayer) {
-      document.getElementById("nextPrayerName").textContent = nextPrayer.name;
+      if (els.nextPrayerName && nextPrayer.name !== lastNextPrayerName) {
+        lastNextPrayerName = nextPrayer.name;
+        els.nextPrayerName.textContent = nextPrayer.name;
+      }
       const hrs = String(Math.floor(minDiff / 3600)).padStart(2, "0");
       const mins = String(Math.floor((minDiff % 3600) / 60)).padStart(2, "0");
       const secs = String(minDiff % 60).padStart(2, "0");
-      document.getElementById("nextPrayerCountdown").textContent = `${hrs}:${mins}:${secs}`;
+      const cdText = `${hrs}:${mins}:${secs}`;
+      if (els.nextPrayerCountdown && cdText !== lastCountdownText) {
+        lastCountdownText = cdText;
+        els.nextPrayerCountdown.textContent = cdText;
+      }
       updateHeroClockBg(nextPrayer.key);
     }
 
-    renderMiniPrayerStrip(prayers, nextPrayer?.key);
+    const stripKey = `${cachedPrayerCacheKey}|${nextPrayer?.key || ""}`;
+    if (stripKey !== lastStripRenderKey) {
+      lastStripRenderKey = stripKey;
+      renderMiniPrayerStrip(prayers, nextPrayer?.key);
+    }
   }
 
   let currentPrayerBgKey = null;
-  const PRAYER_IMAGE_EXTS = ["jpg", "jpeg", "png", "webp"];
+  const PRAYER_IMAGE_EXTS = ["jpg", "png", "jpeg", "webp"];
 
   function updateHeroClockBg(prayerKey) {
     if (!prayerKey || prayerKey === currentPrayerBgKey) return;
@@ -442,7 +511,7 @@
     if (!img) return;
     if (card) card.dataset.prayer = prayerKey;
 
-    const cachedExt = localStorage.getItem(`fisha_prayer_ext_${prayerKey}`);
+    const cachedExt = localStorage.getItem(`fisha_prayer_ext_v2_${prayerKey}`);
     const extsToTry = cachedExt
       ? [cachedExt, ...PRAYER_IMAGE_EXTS.filter((e) => e !== cachedExt)]
       : PRAYER_IMAGE_EXTS;
@@ -466,7 +535,7 @@
     img.onload = () => {
       if (currentPrayerBgKey === prayerKey) {
         if (img.dataset.currentExt) {
-          localStorage.setItem(`fisha_prayer_ext_${prayerKey}`, img.dataset.currentExt);
+          localStorage.setItem(`fisha_prayer_ext_v2_${prayerKey}`, img.dataset.currentExt);
         }
         img.classList.add("is-loaded");
         if (card) card.classList.add("has-bg-image");
@@ -477,7 +546,8 @@
   }
 
   function renderMiniPrayerStrip(prayers, nextKey) {
-    const strip = document.getElementById("miniPrayerStrip");
+    const strip = getClockEls().miniPrayerStrip;
+    if (!strip) return;
     strip.innerHTML = prayers
       .map(
         (p) => `
@@ -699,6 +769,115 @@
       </div>
     `;
     refreshIcons();
+  }
+
+  // ==================== EMERGENCY NUMBERS (JSON + OFFLINE CACHE) ====================
+  const EMERGENCY_NUMBERS_KEY = "fisha_emergency_numbers_v1";
+  const DEFAULT_EMERGENCY_NUMBERS = [
+    { id: "ambulance", name: "الإسعاف", number: "123", icon: "ambulance", accent: "sky" },
+    { id: "police", name: "شرطة النجدة", number: "122", icon: "shield-alert", accent: "blue" },
+    { id: "fire", name: "المطافئ (الحماية المدنية)", number: "180", icon: "flame", accent: "teal" },
+    { id: "traffic", name: "مرور مصر (الاستغاثة والطرق)", number: "01221110000", icon: "car", accent: "cyan" },
+  ];
+
+  function getCachedEmergencyNumbers() {
+    try {
+      const saved = localStorage.getItem(EMERGENCY_NUMBERS_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length) return parsed;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return DEFAULT_EMERGENCY_NUMBERS;
+  }
+
+  function renderEmergencyNumbers(items) {
+    const grid = document.getElementById("emergencyNumbersGrid");
+    if (!grid) return;
+
+    const list = Array.isArray(items) && items.length ? items : DEFAULT_EMERGENCY_NUMBERS;
+    grid.innerHTML = list
+      .map((item) => {
+        const safeName = escapeHtml(item.name || "");
+        const safeNumber = escapeHtml(item.number || "");
+        const telNumber = String(item.number || "").replace(/[^\d+]/g, "");
+        const safeIcon = escapeHtml(item.icon || "phone-call");
+        const safeAccent = escapeHtml(item.accent || "sky");
+        const isLong = telNumber.length > 5;
+
+        return `
+      <article class="emergency-card accent-${safeAccent}">
+        <div class="emergency-card-top">
+          <div class="emergency-card-icon" aria-hidden="true">
+            <i data-lucide="${safeIcon}"></i>
+          </div>
+          <h4 class="emergency-card-name">${safeName}</h4>
+        </div>
+        <div class="emergency-card-number${isLong ? " is-long" : ""}" dir="ltr">${safeNumber}</div>
+        <div class="emergency-card-actions">
+          <a href="tel:${telNumber}" class="emergency-call-btn" aria-label="اتصال بـ ${safeName}">
+            <i data-lucide="phone-call"></i>
+            <span>اتصال</span>
+          </a>
+          <button type="button" class="emergency-copy-btn" data-number="${telNumber}" data-name="${safeName}" aria-label="نسخ رقم ${safeName}">
+            <i data-lucide="copy"></i>
+            <span>نسخ</span>
+          </button>
+        </div>
+      </article>
+    `;
+      })
+      .join("");
+
+    grid.querySelectorAll(".emergency-copy-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const num = btn.dataset.number || "";
+        const name = btn.dataset.name || "الطوارئ";
+        try {
+          if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+            await navigator.clipboard.writeText(num);
+          } else {
+            const temp = document.createElement("textarea");
+            temp.value = num;
+            temp.style.position = "fixed";
+            temp.style.opacity = "0";
+            document.body.appendChild(temp);
+            temp.select();
+            document.execCommand("copy");
+            temp.remove();
+          }
+          showToast(`تم نسخ رقم ${name}: ${num}`, "success");
+        } catch {
+          showToast(`الرقم: ${num}`, "info");
+        }
+      });
+    });
+
+    refreshIcons();
+  }
+
+  async function initEmergencyNumbers() {
+    // Render immediately from localStorage or built-in defaults (instant offline availability)
+    renderEmergencyNumbers(getCachedEmergencyNumbers());
+
+    // Refresh from standalone JSON data file when available
+    try {
+      const res = await fetch("./data/emergency-numbers.json");
+      if (!res.ok) return;
+      const data = await res.json();
+      if (Array.isArray(data) && data.length) {
+        try {
+          localStorage.setItem(EMERGENCY_NUMBERS_KEY, JSON.stringify(data));
+        } catch {
+          // ignore storage quota errors
+        }
+        renderEmergencyNumbers(data);
+      }
+    } catch {
+      // Offline: keep cached/default numbers displayed seamlessly
+    }
   }
 
   // ==================== BLOOD DONORS (SUPABASE) ====================
@@ -1081,7 +1260,7 @@
 
   function initBloodFilter() {
     const searchInput = document.getElementById("bloodSearchInput");
-    if (searchInput) searchInput.addEventListener("input", renderBloodDonors);
+    if (searchInput) searchInput.addEventListener("input", debounce(renderBloodDonors, 120));
 
     document.querySelectorAll("#bloodFilterGrid .blood-chip").forEach((chip) => {
       chip.addEventListener("click", () => {
@@ -1400,7 +1579,7 @@
   }
 
   function initWorkersFilter() {
-    document.getElementById("workerSearchInput").addEventListener("input", renderWorkers);
+    document.getElementById("workerSearchInput").addEventListener("input", debounce(renderWorkers, 120));
     document.querySelectorAll("#workerCategoryChips .chip").forEach((chip) => {
       chip.addEventListener("click", () => {
         document.querySelectorAll("#workerCategoryChips .chip").forEach((c) => c.classList.remove("active"));
@@ -1411,112 +1590,7 @@
     });
   }
 
-  // ==================== IN-KIND DONATIONS (SUPABASE) ====================
-  function renderApprovedDonations() {
-    const list = document.getElementById("approvedDonationsList");
-    const approved = state.donations.filter(
-      (d) => d.status === "approved" || d.status === "available"
-    );
-
-    if (!approved.length) {
-      list.innerHTML = `<p class="helper-text">لا توجد تبرعات معروضة حاليًا.</p>`;
-      return;
-    }
-
-    list.innerHTML = approved
-      .map((d) => {
-        const imgSrc = d.image_url || (d.image_urls && d.image_urls[0]) || "";
-        return `
-      <div class="donation-item">
-        ${imgSrc ? `<div class="donation-imgs"><img src="${imgSrc}" alt="صورة تبرع" /></div>` : ""}
-        <strong style="display:block;font-size:0.9rem;margin-bottom:4px;">${d.description}</strong>
-        <div style="display:flex;justify-content:space-between;align-items:center;font-size:0.78rem;color:var(--text-muted)">
-          <span>المتبرع: ${d.donor_name}</span>
-          <a href="tel:${d.donor_phone || d.phone || ""}" class="btn-outline-sm">تواصل للاستلام</a>
-        </div>
-      </div>
-    `;
-      })
-      .join("");
-  }
-
-  function initDonationForm() {
-    const fileInput = document.getElementById("donationImages");
-    const previewGrid = document.getElementById("donationPreviewGrid");
-    const pendingNotice = document.getElementById("donationPendingNotice");
-
-    fileInput.addEventListener("change", () => {
-      previewGrid.innerHTML = "";
-      const file = fileInput.files?.[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = (ev) => {
-        const img = document.createElement("img");
-        img.src = ev.target.result;
-        previewGrid.appendChild(img);
-      };
-      reader.readAsDataURL(file);
-    });
-
-    document.getElementById("donationForm").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const sb = getSb();
-      if (!sb) {
-        showToast("تعذر الاتصال بـ Supabase", "error");
-        return;
-      }
-
-      const submitBtn = document.getElementById("donationSubmitBtn");
-      const description = document.getElementById("donationDesc").value.trim();
-      const donor_name = document.getElementById("donorName").value.trim();
-      const donor_phone = document.getElementById("donorPhone").value.trim();
-      const file = fileInput.files?.[0] || null;
-
-      submitBtn.disabled = true;
-      if (pendingNotice) pendingNotice.classList.add("hidden");
-
-      try {
-        let image_url = null;
-        if (file) {
-          const ext = (file.name.split(".").pop() || "jpg").replace(/[^a-zA-Z0-9]/g, "");
-          const filePath = `donation-${Date.now()}.${ext}`;
-          const { error: uploadErr } = await sb.storage
-            .from("donations")
-            .upload(filePath, file, { upsert: true });
-
-          if (uploadErr) {
-            showToast("تعذر رفع الصورة: " + uploadErr.message, "error");
-            return;
-          }
-          const { data: pubData } = sb.storage.from("donations").getPublicUrl(filePath);
-          image_url = pubData?.publicUrl || null;
-        }
-
-        const { error: insertErr } = await sb.from("in_kind_donations").insert({
-          donor_name,
-          donor_phone,
-          description,
-          image_url,
-          status: "pending",
-        });
-
-        if (insertErr) {
-          showToast("تعذر إرسال التبرع: " + insertErr.message, "error");
-          return;
-        }
-
-        previewGrid.innerHTML = "";
-        e.target.reset();
-        if (pendingNotice) pendingNotice.classList.remove("hidden");
-        showToast("تم إرسال التبرع بنجاح وهو الآن قيد المراجعة", "success");
-        await loadSupabaseTables();
-      } finally {
-        submitBtn.disabled = false;
-      }
-    });
-  }
-
-  // ==================== COPY & CONTACT FORM ====================
+  // ==================== COPY BUTTONS ====================
   function initCopyButtons() {
     document.querySelectorAll(".btn-copy").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -1526,25 +1600,6 @@
           showToast("تم النسخ بنجاح", "success");
         }
       });
-    });
-  }
-
-  function initContactForm() {
-    const form = document.getElementById("contactReportForm");
-    if (!form) return;
-    form.addEventListener("submit", (e) => {
-      e.preventDefault();
-      state.contact_messages.push({
-        id: "msg_" + Date.now(),
-        type: document.getElementById("msgType").value,
-        sender_name: document.getElementById("msgSender").value.trim(),
-        phone: document.getElementById("msgPhone").value.trim(),
-        message: document.getElementById("msgBody").value.trim(),
-        created_at: new Date().toISOString(),
-      });
-      saveState();
-      e.target.reset();
-      showToast("شكرًا لك! تم إرسال رسالتك إلى إدارة المبادرة", "success");
     });
   }
 
@@ -1569,61 +1624,6 @@
     `
       )
       .join("");
-  }
-
-  // ==================== CSV LOADER ====================
-  function parseCSV(text) {
-    const rows = [];
-    let row = [];
-    let current = "";
-    let inQuotes = false;
-
-    for (let i = 0; i < text.length; i++) {
-      const char = text[i];
-      const next = text[i + 1];
-      if (char === '"') {
-        if (inQuotes && next === '"') {
-          current += '"';
-          i++;
-        } else {
-          inQuotes = !inQuotes;
-        }
-      } else if (char === "," && !inQuotes) {
-        row.push(current.trim());
-        current = "";
-      } else if ((char === "\n" || char === "\r") && !inQuotes) {
-        if (char === "\r" && next === "\n") i++;
-        row.push(current.trim());
-        if (row.some((cell) => cell !== "")) rows.push(row);
-        row = [];
-        current = "";
-      } else {
-        current += char;
-      }
-    }
-    row.push(current.trim());
-    if (row.some((cell) => cell !== "")) rows.push(row);
-    return rows;
-  }
-
-  async function fetchCsvText(paths) {
-    for (const url of paths) {
-      try {
-        const res = await fetch(url);
-        if (res.ok) return await res.text();
-      } catch {
-        // try next fallback path
-      }
-    }
-    return null;
-  }
-
-  function normHeader(h) {
-    return (h || "").replace(/\u0640/g, "").replace(/\s+/g, "").toLowerCase();
-  }
-
-  async function loadCsvData() {
-    // CSV fallback disabled for Supabase-backed sections
   }
 
   // ==================== SUPABASE AUTH & DATA ====================
@@ -1695,13 +1695,14 @@
   }
 
   async function applySession(session) {
+    const sessionKey = session?.user?.id || "anon";
+    if (sessionKey === lastAppliedSessionKey) return;
+    lastAppliedSessionKey = sessionKey;
+
     if (session?.user) {
       currentUser = session.user;
       const userEmail = (session.user.email || "").trim().toLowerCase();
       currentUserRole = userEmail === ADMIN_EMAIL.trim().toLowerCase() ? "admin" : "user";
-      console.log(
-        `[Supabase Auth] user.id: ${session.user.id} | email: ${session.user.email} | view: ${currentUserRole}`
-      );
     } else {
       currentUser = null;
       currentUserRole = null;
@@ -2113,93 +2114,6 @@
     refreshIcons();
   }
 
-  function renderAdminDonations() {
-    const wrap = document.getElementById("adminDonationsList");
-    if (!wrap) return;
-    if (!state.donations.length) {
-      wrap.innerHTML = `<p class="helper-text">لا توجد تبرعات عينية مسجلة حاليًا.</p>`;
-      return;
-    }
-
-    const statusMap = {
-      pending: { label: "قيد المراجعة", cls: "pending" },
-      approved: { label: "مقبول ومنشور", cls: "approved" },
-      available: { label: "مقبول ومنشور", cls: "approved" },
-      rejected: { label: "مرفوض", cls: "rejected" },
-    };
-
-    wrap.innerHTML = state.donations
-      .map((d) => {
-        const st = statusMap[d.status] || statusMap.pending;
-        const imgSrc = d.image_url || (d.image_urls && d.image_urls[0]) || "";
-        return `
-      <div class="admin-donation-card">
-        <div class="admin-donation-top">
-          ${imgSrc ? `<img class="admin-donation-thumb" src="${imgSrc}" alt="صورة التبرع" />` : ""}
-          <div class="admin-donation-meta">
-            <strong>${d.donor_name} • ${d.donor_phone || d.phone || ""}</strong>
-            <p>${d.description}</p>
-            <span class="donation-status-pill ${st.cls}">${st.label}</span>
-            ${d.rejection_reason ? `<p style="color:var(--danger);font-size:0.78rem">سبب الرفض: ${d.rejection_reason}</p>` : ""}
-          </div>
-        </div>
-        <div class="admin-donation-actions">
-          <input type="text" class="admin-rejection-input" id="rejectReason-${d.id}" placeholder="سبب الرفض (اختياري عند الرفض)" value="${d.rejection_reason || ""}" />
-          <div class="admin-donation-btns">
-            <button type="button" class="btn-emerald approve-donation-btn" data-id="${d.id}">
-              <i data-lucide="check"></i> موافقة
-            </button>
-            <button type="button" class="btn-outline-sm reject-donation-btn" style="color:var(--danger);border-color:var(--danger)" data-id="${d.id}">
-              <i data-lucide="x"></i> رفض
-            </button>
-          </div>
-        </div>
-      </div>
-    `;
-      })
-      .join("");
-
-    wrap.querySelectorAll(".approve-donation-btn").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        if (currentUserRole !== "admin") return;
-        const sb = getSb();
-        if (!sb) return;
-        const { error } = await sb
-          .from("in_kind_donations")
-          .update({ status: "approved", rejection_reason: null })
-          .eq("id", btn.dataset.id);
-        if (error) {
-          showToast("تعذر اعتماد التبرع: " + error.message, "error");
-          return;
-        }
-        showToast("تمت الموافقة على التبرع ونشره", "success");
-        await loadSupabaseTables();
-      });
-    });
-
-    wrap.querySelectorAll(".reject-donation-btn").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        if (currentUserRole !== "admin") return;
-        const sb = getSb();
-        if (!sb) return;
-        const reasonInput = document.getElementById(`rejectReason-${btn.dataset.id}`);
-        const rejection_reason = (reasonInput?.value || "").trim() || null;
-        const { error } = await sb
-          .from("in_kind_donations")
-          .update({ status: "rejected", rejection_reason })
-          .eq("id", btn.dataset.id);
-        if (error) {
-          showToast("تعذر رفض التبرع: " + error.message, "error");
-          return;
-        }
-        showToast("تم رفض التبرع", "info");
-        await loadSupabaseTables();
-      });
-    });
-
-    refreshIcons();
-  }
-
   function renderAdminAnnouncement() {
     const annInput = document.getElementById("adminAnnouncementText");
     const annToggle = document.getElementById("adminAnnouncementActive");
@@ -2375,39 +2289,12 @@
           <button type="button" class="btn-icon-edit edit-pharmacy-btn" data-id="${p.id}" title="تعديل"><i data-lucide="pencil"></i> تعديل</button>
           <button type="button" class="btn-icon-delete delete-pharmacy-btn" data-id="${p.id}" title="حذف"><i data-lucide="trash-2"></i> حذف</button>
         </div>`
-            : `<div class="admin-item-actions" style="align-items:center;gap:6px;">
-          <span class="helper-text" style="font-size:0.72rem;">من ملف CSV (للعرض فقط)</span>
-          <button type="button" class="btn-outline-sm migrate-pharmacy-btn" data-name="${encodeURIComponent(p.name || "")}" data-phone="${encodeURIComponent(p.phone || "")}" data-address="${encodeURIComponent(p.address || "")}" data-open="${encodeURIComponent(p.open_time || "")}" data-close="${encodeURIComponent(p.close_time || "")}" data-is24h="${is24h}">نقل إلى قاعدة البيانات</button>
-        </div>`
+            : ""
         }
       </div>
     `;
       })
       .join("");
-
-    wrap.querySelectorAll(".migrate-pharmacy-btn").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        if (currentUserRole !== "admin") return;
-        const sb = getSb();
-        if (!sb) return;
-        const is24h = btn.dataset.is24h === "true";
-        const payload = {
-          name: decodeURIComponent(btn.dataset.name),
-          phone: decodeURIComponent(btn.dataset.phone),
-          address: decodeURIComponent(btn.dataset.address) || "فيشا بنا",
-          is_24h: is24h,
-          open_time: is24h ? null : decodeURIComponent(btn.dataset.open) || null,
-          close_time: is24h ? null : decodeURIComponent(btn.dataset.close) || null,
-        };
-        const { error } = await sb.from("pharmacies").insert(payload);
-        if (error) {
-          showToast("تعذر نقل الصيدلية إلى قاعدة البيانات: " + error.message, "error");
-          return;
-        }
-        showToast("تم نقل الصيدلية إلى قاعدة البيانات بنجاح", "success");
-        await loadSupabaseTables();
-      });
-    });
 
     wrap.querySelectorAll(".edit-pharmacy-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -2713,6 +2600,7 @@
     initAdhkarChips();
     renderAdhkar();
     renderAmbulance();
+    initEmergencyNumbers();
     initBloodFilter();
     renderBloodDonors();
     renderPharmacies();
@@ -2720,18 +2608,26 @@
     initWorkersFilter();
     renderWorkers();
     initCopyButtons();
-    initContactForm();
     initModals();
     initAdminCrud();
     initAuth();
-    loadCsvData();
     loadSupabaseTables();
     subscribeAnnouncementRealtime();
     trackAndLoadSiteViews();
 
     updateClockAndPrayers();
-    setInterval(updateClockAndPrayers, 1000);
-    setInterval(renderPharmacies, 60000);
+    setInterval(() => {
+      if (!document.hidden) updateClockAndPrayers();
+    }, 1000);
+    setInterval(() => {
+      if (!document.hidden) renderPharmacies();
+    }, 60000);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) {
+        updateClockAndPrayers();
+        renderPharmacies();
+      }
+    });
     refreshIcons();
   }
 
