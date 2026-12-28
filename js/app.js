@@ -35,6 +35,7 @@
   let adhkarCounts = {}; // { id: count }
   let currentAdhkarCat = "after_prayer";
   let currentBloodFilter = "ALL";
+  let currentBloodScope = "all"; // "all" | "mine"
   let currentPharmacyFilter = "ALL";
   let currentWorkerCat = "ALL";
   let uploadedImagesBase64 = [];
@@ -43,6 +44,7 @@
   let currentUserRole = null; // "admin" | "user" | null
   let editingFareId = null;
   let editingBloodId = null;
+  let editingUserBloodId = null;
   let editingPharmacyId = null;
   let editingWorkerId = null;
   let announcementData = {
@@ -700,48 +702,380 @@
   }
 
   // ==================== BLOOD DONORS (SUPABASE) ====================
+  const MY_DONOR_IDS_KEY = "fisha_my_donor_ids";
+  const BLOOD_AGE_RANGES = [
+    { key: "u20", label: "أقل من 20", min: 0, max: 19 },
+    { key: "20s", label: "20 - 29", min: 20, max: 29 },
+    { key: "30s", label: "30 - 39", min: 30, max: 39 },
+    { key: "40s", label: "40 - 49", min: 40, max: 49 },
+    { key: "50s", label: "50 - 59", min: 50, max: 59 },
+    { key: "60p", label: "60 فأكثر", min: 60, max: 150 },
+  ];
+
+  function escapeHtml(val) {
+    return String(val ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function getMyDonorIds() {
+    try {
+      const raw = localStorage.getItem(MY_DONOR_IDS_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return new Set(Array.isArray(parsed) ? parsed.map(String) : []);
+    } catch {
+      return new Set();
+    }
+  }
+
+  function saveMyDonorIds(idSet) {
+    try {
+      localStorage.setItem(MY_DONOR_IDS_KEY, JSON.stringify([...idSet]));
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  function addMyDonorId(id) {
+    if (id === undefined || id === null || id === "") return;
+    const ids = getMyDonorIds();
+    ids.add(String(id));
+    saveMyDonorIds(ids);
+  }
+
+  function removeMyDonorId(id) {
+    if (id === undefined || id === null || id === "") return;
+    const ids = getMyDonorIds();
+    if (ids.delete(String(id))) {
+      saveMyDonorIds(ids);
+    }
+  }
+
+  function isMyDonor(donor) {
+    if (!donor || donor.id === undefined || donor.id === null) return false;
+    return getMyDonorIds().has(String(donor.id));
+  }
+
+  function isRealDbId(id) {
+    return id !== undefined && id !== null && id !== "" && !String(id).startsWith("csv_");
+  }
+
   function normalizeBloodType(val) {
     return String(val || "").replace(/\s+/g, "").toUpperCase();
   }
 
+  function computeBloodStats(donors) {
+    const list = Array.isArray(donors) ? donors : [];
+    const total = list.length;
+    const buckets = BLOOD_AGE_RANGES.map((r) => ({ ...r, count: 0, pct: 0 }));
+    let withAge = 0;
+
+    for (const d of list) {
+      const ageNum = Number(d.age);
+      if (!Number.isFinite(ageNum) || ageNum <= 0 || ageNum > 120) continue;
+      withAge += 1;
+      const bucket = buckets.find((b) => ageNum >= b.min && ageNum <= b.max);
+      if (bucket) bucket.count += 1;
+    }
+
+    const maxCount = Math.max(0, ...buckets.map((b) => b.count));
+    const nonZeroCounts = buckets.filter((b) => b.count > 0).map((b) => b.count);
+    const minNonZeroCount = nonZeroCounts.length > 0 ? Math.min(...nonZeroCounts) : 0;
+    const zeroBuckets = buckets.filter((b) => b.count === 0);
+
+    for (const b of buckets) {
+      b.pct = withAge > 0 ? Math.round((b.count / withAge) * 100) : 0;
+      b.barWidth = maxCount > 0 ? Math.round((b.count / maxCount) * 100) : 0;
+      b.isMost = maxCount > 0 && b.count === maxCount;
+      b.isLeast = withAge > 0 && b.count === minNonZeroCount && b.count < maxCount;
+    }
+
+    const mostBuckets = maxCount > 0 ? buckets.filter((b) => b.count === maxCount) : [];
+    const leastBuckets =
+      nonZeroCounts.length > 1
+        ? buckets.filter((b) => b.count === minNonZeroCount)
+        : nonZeroCounts.length === 1 && zeroBuckets.length > 0
+          ? []
+          : [];
+
+    return {
+      total,
+      withAge,
+      withoutAge: total - withAge,
+      buckets,
+      mostBuckets,
+      leastBuckets,
+      zeroBuckets,
+      maxCount,
+      minNonZeroCount,
+    };
+  }
+
+  function renderBloodStats(containerId) {
+    const wrap = document.getElementById(containerId);
+    if (!wrap) return;
+
+    const stats = computeBloodStats(state.blood_donors);
+    if (stats.total === 0) {
+      wrap.innerHTML = `
+        <div class="blood-stats-grid">
+          <div class="blood-stat-box total">
+            <span class="blood-stat-label">إجمالي المتبرعين</span>
+            <strong class="blood-stat-val">0</strong>
+          </div>
+          <div class="blood-stat-box most">
+            <span class="blood-stat-label">الأكثر تواجدًا</span>
+            <strong class="blood-stat-val sm">--</strong>
+          </div>
+          <div class="blood-stat-box least">
+            <span class="blood-stat-label">الأقل تواجدًا</span>
+            <strong class="blood-stat-val sm">--</strong>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    const mostText = stats.mostBuckets.length
+      ? stats.mostBuckets.map((b) => b.label).join(" • ")
+      : "--";
+    const mostSub = stats.mostBuckets.length
+      ? `${stats.maxCount} متبرع (${stats.mostBuckets[0].pct}%)`
+      : "لا توجد أعمار مسجلة";
+
+    let leastText = "--";
+    let leastSub = "لا توجد أعمار مسجلة";
+    if (stats.withAge > 0) {
+      if (stats.leastBuckets.length > 0) {
+        leastText = stats.leastBuckets.map((b) => b.label).join(" • ");
+        leastSub = `${stats.minNonZeroCount} متبرع (${stats.leastBuckets[0].pct}%)`;
+      } else if (stats.zeroBuckets.length > 0) {
+        leastText = "لا يوجد متبرعون في فئات أخرى";
+        leastSub = "0 متبرع";
+      } else {
+        leastText = "توزيع متساوٍ";
+        leastSub = `${stats.maxCount} في كل فئة`;
+      }
+    }
+
+    const emptyRangeNames = stats.zeroBuckets.map((b) => b.label).join("، ");
+    const barsHtml = stats.buckets
+      .map((b) => {
+        const tagHtml = b.isMost
+          ? `<span class="age-bar-tag most">الأكثر</span>`
+          : b.isLeast
+            ? `<span class="age-bar-tag least">الأقل</span>`
+            : b.count === 0 && stats.withAge > 0
+              ? `<span class="age-bar-tag empty">لا يوجد</span>`
+              : "";
+        const fillCls = b.isMost ? "most" : b.isLeast ? "least" : b.count === 0 ? "empty" : "";
+        return `
+          <div class="age-bar-row">
+            <div class="age-bar-label">
+              <span>${b.label}</span>
+              ${tagHtml}
+            </div>
+            <div class="age-bar-track">
+              <div class="age-bar-fill ${fillCls}" style="width: ${b.count > 0 ? Math.max(8, b.barWidth) : 0}%"></div>
+            </div>
+            <span class="age-bar-count">${b.count}${stats.withAge > 0 ? ` <small>(${b.pct}%)</small>` : ""}</span>
+          </div>
+        `;
+      })
+      .join("");
+
+    wrap.innerHTML = `
+      <div class="blood-stats-grid">
+        <div class="blood-stat-box total">
+          <span class="blood-stat-label">إجمالي المتبرعين</span>
+          <strong class="blood-stat-val">${stats.total}</strong>
+          <small class="blood-stat-sub">${stats.withoutAge > 0 ? `${stats.withoutAge} بدون عمر محدد` : "متبرع مسجل"}</small>
+        </div>
+        <div class="blood-stat-box most">
+          <span class="blood-stat-label">الأكثر تواجدًا</span>
+          <strong class="blood-stat-val sm">${mostText}</strong>
+          <small class="blood-stat-sub">${mostSub}</small>
+        </div>
+        <div class="blood-stat-box least">
+          <span class="blood-stat-label">الأقل تواجدًا</span>
+          <strong class="blood-stat-val sm">${leastText}</strong>
+          <small class="blood-stat-sub">${leastSub}</small>
+        </div>
+      </div>
+      ${
+        stats.withAge > 0
+          ? `<div class="age-distribution-box">
+              <div class="age-dist-title">
+                <span>توزيع الفئات العمرية</span>
+                ${emptyRangeNames ? `<small>فئات بلا متبرعين: ${emptyRangeNames}</small>` : ""}
+              </div>
+              <div class="age-bars-list">${barsHtml}</div>
+            </div>`
+          : ""
+      }
+    `;
+  }
+
+  function openUserBloodForm(donorToEdit = null) {
+    const wrap = document.getElementById("userBloodFormWrap");
+    const title = document.getElementById("userBloodFormTitle");
+    const hint = document.getElementById("userBloodFormHint");
+    const submitBtn = document.getElementById("userBloodSubmitBtn");
+    const cancelBtn = document.getElementById("userBloodCancelEditBtn");
+    if (!wrap) return;
+
+    wrap.classList.remove("hidden");
+
+    if (donorToEdit) {
+      editingUserBloodId = donorToEdit.id;
+      document.getElementById("userBloodName").value = donorToEdit.name || "";
+      document.getElementById("userBloodAge").value = donorToEdit.age || "";
+      document.getElementById("userBloodType").value = normalizeBloodType(donorToEdit.blood_type);
+      document.getElementById("userBloodPhone").value = donorToEdit.phone || "";
+      if (title) title.innerHTML = `<i data-lucide="pencil"></i> تعديل بيانات المتبرع`;
+      if (hint) hint.textContent = "أي تعديل هنا يتم تحديثه مباشرة في جدول المتبرعين الرئيسي.";
+      if (submitBtn) submitBtn.innerHTML = `<i data-lucide="save"></i> حفظ التعديل`;
+      if (cancelBtn) cancelBtn.classList.remove("hidden");
+    } else {
+      editingUserBloodId = null;
+      document.getElementById("userBloodForm")?.reset();
+      if (title) title.innerHTML = `<i data-lucide="user-plus"></i> تسجيل متبرع جديد`;
+      if (hint) {
+        hint.textContent =
+          "يمكنك تسجيل نفسك أو أفراد عائلتك (والدك، أخيك...) واحدًا تلو الآخر. يمكنك تعديل أو حذف الأسماء التي أضفتها فقط.";
+      }
+      if (submitBtn) submitBtn.innerHTML = `<i data-lucide="plus-circle"></i> إضافة للقائمة`;
+      if (cancelBtn) cancelBtn.classList.add("hidden");
+    }
+
+    refreshIcons();
+    wrap.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  function closeUserBloodForm() {
+    editingUserBloodId = null;
+    document.getElementById("userBloodForm")?.reset();
+    document.getElementById("userBloodFormWrap")?.classList.add("hidden");
+  }
+
   function renderBloodDonors() {
+    renderBloodStats("bloodStatsPanel");
+
+    const myIds = getMyDonorIds();
+    const myCount = state.blood_donors.filter((d) => myIds.has(String(d.id))).length;
+    const myCountBadge = document.getElementById("myDonorsCountBadge");
+    if (myCountBadge) myCountBadge.textContent = myCount;
+
     const query = (document.getElementById("bloodSearchInput")?.value || "").trim().toLowerCase();
     const filtered = state.blood_donors.filter((d) => {
       const displayName = (d.name || "").toLowerCase();
       const normType = normalizeBloodType(d.blood_type);
+      const scopeMatch = currentBloodScope !== "mine" || myIds.has(String(d.id));
       const typeMatch = currentBloodFilter === "ALL" || normType === normalizeBloodType(currentBloodFilter);
       const nameMatch = !query || displayName.includes(query);
-      return typeMatch && nameMatch;
+      return scopeMatch && typeMatch && nameMatch;
     });
 
     const list = document.getElementById("bloodDonorsList");
     if (!filtered.length) {
-      list.innerHTML = `<p class="helper-text">لا يوجد متبرعون مطابقون للبحث أو الفصيلة حاليًا.</p>`;
+      list.innerHTML =
+        currentBloodScope === "mine"
+          ? `<p class="helper-text">لم تقم بإضافة أي أسماء بعد. اضغط على "إضافة متبرع" لإضافة اسمك أو أحد أفراد أسرتك.</p>`
+          : `<p class="helper-text">لا يوجد متبرعون مطابقون للبحث أو الفصيلة حاليًا.</p>`;
       return;
     }
 
     list.innerHTML = filtered
       .map((d) => {
-        const displayName = d.name || "";
-        const normType = normalizeBloodType(d.blood_type);
+        const displayName = escapeHtml(d.name || "");
+        const normType = escapeHtml(normalizeBloodType(d.blood_type));
+        const safePhone = escapeHtml(d.phone || "");
+        const telPhone = String(d.phone || "").replace(/[^\d+]/g, "");
+        const mine = myIds.has(String(d.id));
+        const canModify = isRealDbId(d.id) && mine;
         const metaParts = [];
-        if (d.age) metaParts.push(`${d.age} سنة`);
-        if (d.phone) metaParts.push(d.phone);
+        if (d.age) metaParts.push(`${escapeHtml(d.age)} سنة`);
+        if (d.phone) metaParts.push(safePhone);
         const metaText = metaParts.length ? metaParts.join(" • ") : "متبرع بالدم";
         return `
-      <div class="directory-item">
-        <div class="dir-main">
-          <strong>${displayName}</strong>
-          <span>${metaText}</span>
+      <div class="directory-item donor-card${mine ? " is-mine" : ""}">
+        <div class="donor-card-top">
+          <div class="dir-main">
+            <div class="donor-name-row">
+              <strong>${displayName}</strong>
+              ${mine ? `<span class="donor-mine-pill">إضافتك</span>` : ""}
+            </div>
+            <span>${metaText}</span>
+          </div>
+          <div class="dir-actions">
+            <span class="blood-badge">${normType}</span>
+            ${telPhone ? `<a href="tel:${telPhone}" class="action-circle call" title="اتصال"><i data-lucide="phone"></i></a>` : ""}
+          </div>
         </div>
-        <div class="dir-actions">
-          <span class="blood-badge">${normType}</span>
-          ${d.phone ? `<a href="tel:${d.phone}" class="action-circle call" title="اتصال"><i data-lucide="phone"></i></a>` : ""}
-        </div>
+        ${
+          canModify
+            ? `<div class="donor-owner-actions">
+                <button type="button" class="btn-icon-edit user-edit-donor-btn" data-id="${escapeHtml(d.id)}" title="تعديل">
+                  <i data-lucide="pencil"></i> تعديل
+                </button>
+                <button type="button" class="btn-icon-delete user-delete-donor-btn" data-id="${escapeHtml(d.id)}" title="حذف">
+                  <i data-lucide="trash-2"></i> حذف
+                </button>
+              </div>`
+            : ""
+        }
       </div>
     `;
       })
       .join("");
+
+    list.querySelectorAll(".user-edit-donor-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const d = state.blood_donors.find((item) => String(item.id) === String(btn.dataset.id));
+        if (!d) return;
+        if (!isMyDonor(d)) {
+          showToast("يمكنك تعديل الأسماء التي أضفتها فقط", "error");
+          return;
+        }
+        openUserBloodForm(d);
+      });
+    });
+
+    list.querySelectorAll(".user-delete-donor-btn").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const targetId = btn.dataset.id;
+        const d = state.blood_donors.find((item) => String(item.id) === String(targetId));
+        if (!d || !isMyDonor(d)) {
+          showToast("يمكنك حذف الأسماء التي أضفتها فقط", "error");
+          return;
+        }
+        if (!window.confirm(`هل أنت متأكد من حذف "${d.name || "هذا المتبرع"}"؟`)) return;
+
+        const sb = getSb();
+        if (!sb) return;
+
+        const { data, error } = await sb.from("blood_donors").delete().eq("id", targetId).select();
+        if (error) {
+          showToast("تعذر حذف المتبرع: " + error.message, "error");
+          return;
+        }
+        if (!data || !data.length) {
+          showToast("لم يُسمح بحذف هذا السجل من قاعدة البيانات. يرجى مراجعة صلاحيات الجدول (RLS).", "error");
+          return;
+        }
+
+        removeMyDonorId(targetId);
+        if (String(editingUserBloodId) === String(targetId)) {
+          closeUserBloodForm();
+        }
+        showToast("تم حذف المتبرع من القائمة بنجاح", "success");
+        await loadSupabaseTables();
+      });
+    });
+
     refreshIcons();
   }
 
@@ -756,6 +1090,110 @@
         currentBloodFilter = chip.dataset.blood;
         renderBloodDonors();
       });
+    });
+
+    document.querySelectorAll("#bloodScopeTabs .scope-chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        document.querySelectorAll("#bloodScopeTabs .scope-chip").forEach((c) => c.classList.remove("active"));
+        chip.classList.add("active");
+        currentBloodScope = chip.dataset.scope || "all";
+        renderBloodDonors();
+      });
+    });
+
+    document.getElementById("toggleUserBloodFormBtn")?.addEventListener("click", () => {
+      const wrap = document.getElementById("userBloodFormWrap");
+      if (wrap && !wrap.classList.contains("hidden") && !editingUserBloodId) {
+        closeUserBloodForm();
+      } else {
+        openUserBloodForm(null);
+      }
+    });
+
+    document.getElementById("closeUserBloodFormBtn")?.addEventListener("click", closeUserBloodForm);
+    document.getElementById("userBloodCancelEditBtn")?.addEventListener("click", closeUserBloodForm);
+
+    document.getElementById("userBloodForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const sb = getSb();
+      if (!sb) {
+        showToast("تعذر الاتصال بقاعدة البيانات حاليًا", "error");
+        return;
+      }
+
+      const nameVal = document.getElementById("userBloodName").value.trim();
+      const ageVal = document.getElementById("userBloodAge").value.trim();
+      const typeVal = normalizeBloodType(document.getElementById("userBloodType").value);
+      const phoneVal = document.getElementById("userBloodPhone").value.trim();
+
+      if (!nameVal || !typeVal || !phoneVal) {
+        showToast("يرجى إدخال الاسم والفصيلة ورقم التليفون", "error");
+        return;
+      }
+
+      const payload = {
+        name: nameVal,
+        age: ageVal ? Number(ageVal) : null,
+        blood_type: typeVal,
+        phone: phoneVal,
+      };
+
+      const submitBtn = document.getElementById("userBloodSubmitBtn");
+      if (submitBtn) submitBtn.disabled = true;
+
+      try {
+        if (editingUserBloodId) {
+          const target = state.blood_donors.find((item) => String(item.id) === String(editingUserBloodId));
+          if (!target || !isMyDonor(target)) {
+            showToast("يمكنك تعديل الأسماء التي أضفتها فقط", "error");
+            return;
+          }
+
+          const { data, error } = await sb
+            .from("blood_donors")
+            .update(payload)
+            .eq("id", editingUserBloodId)
+            .select();
+
+          if (error) {
+            showToast("تعذر تحديث البيانات: " + error.message, "error");
+            return;
+          }
+          if (!data || !data.length) {
+            showToast("لم يتم تعديل السجل في قاعدة البيانات. يرجى مراجعة صلاحيات الجدول (RLS).", "error");
+            return;
+          }
+
+          showToast("تم تحديث بيانات المتبرع في القائمة بنجاح", "success");
+          closeUserBloodForm();
+          await loadSupabaseTables();
+        } else {
+          const { data, error } = await sb
+            .from("blood_donors")
+            .insert(payload)
+            .select()
+            .single();
+
+          if (error) {
+            showToast("تعذر إضافة المتبرع: " + error.message, "error");
+            return;
+          }
+
+          if (data && data.id !== undefined && data.id !== null) {
+            addMyDonorId(data.id);
+          }
+
+          document.getElementById("userBloodForm")?.reset();
+          const hint = document.getElementById("userBloodFormHint");
+          if (hint) {
+            hint.textContent = "تمت الإضافة بنجاح! يمكنك الآن إضافة اسم آخر (مثل والدك أو أخيك) مباشرة.";
+          }
+          showToast("تمت إضافة المتبرع بنجاح! يمكنك إضافة اسم آخر.", "success");
+          await loadSupabaseTables();
+        }
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
+      }
     });
   }
 
@@ -1220,6 +1658,7 @@
       viewsBadge.classList.toggle("hidden", !isAdmin);
     }
     renderWorkers();
+    renderBloodDonors();
 
     // Strictly hide admin controls for non-admins (User View only)
     if (headerAdminBtn) headerAdminBtn.classList.toggle("hidden", !isAdmin);
@@ -1806,6 +2245,7 @@
   }
 
   function renderAdminBloodCrud() {
+    renderBloodStats("adminBloodStatsPanel");
     const wrap = document.getElementById("adminBloodCrudList");
     if (!wrap) return;
     if (!state.blood_donors.length) {
@@ -1814,12 +2254,12 @@
     }
     wrap.innerHTML = state.blood_donors
       .map((d) => {
-        const displayName = d.name || "";
-        const normType = normalizeBloodType(d.blood_type);
-        const hasValidId = d.id && isValidUuid(String(d.id));
+        const displayName = escapeHtml(d.name || "");
+        const normType = escapeHtml(normalizeBloodType(d.blood_type));
+        const hasValidId = isRealDbId(d.id);
         const metaParts = [];
-        if (d.age) metaParts.push(`${d.age} سنة`);
-        if (d.phone) metaParts.push(d.phone);
+        if (d.age) metaParts.push(`${escapeHtml(d.age)} سنة`);
+        if (d.phone) metaParts.push(escapeHtml(d.phone));
         return `
       <div class="admin-crud-item">
         <div class="admin-crud-item-info">
@@ -1829,8 +2269,8 @@
         ${
           hasValidId
             ? `<div class="admin-item-actions">
-          <button type="button" class="btn-icon-edit edit-blood-btn" data-id="${d.id}" title="تعديل"><i data-lucide="pencil"></i> تعديل</button>
-          <button type="button" class="btn-icon-delete delete-blood-btn" data-id="${d.id}" title="حذف"><i data-lucide="trash-2"></i> حذف</button>
+          <button type="button" class="btn-icon-edit edit-blood-btn" data-id="${escapeHtml(d.id)}" title="تعديل"><i data-lucide="pencil"></i> تعديل</button>
+          <button type="button" class="btn-icon-delete delete-blood-btn" data-id="${escapeHtml(d.id)}" title="حذف"><i data-lucide="trash-2"></i> حذف</button>
         </div>`
             : ""
         }
@@ -1842,7 +2282,7 @@
     wrap.querySelectorAll(".edit-blood-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         const d = state.blood_donors.find((item) => String(item.id) === String(btn.dataset.id));
-        if (!d || !isValidUuid(String(d.id))) {
+        if (!d || !isRealDbId(d.id)) {
           showToast("معرّف المتبرع غير صالح للتعديل", "error");
           return;
         }
@@ -1861,10 +2301,11 @@
       btn.addEventListener("click", async () => {
         if (currentUserRole !== "admin") return;
         const targetId = btn.dataset.id;
-        if (!isValidUuid(String(targetId))) {
+        if (!isRealDbId(targetId)) {
           showToast("معرّف المتبرع غير صالح للحذف", "error");
           return;
         }
+        if (!window.confirm("هل أنت متأكد من حذف هذا المتبرع؟")) return;
         const sb = getSb();
         if (!sb) return;
         const { error } = await sb.from("blood_donors").delete().eq("id", targetId);
@@ -1872,6 +2313,7 @@
           showToast("تعذر حذف المتبرع: " + error.message, "error");
           return;
         }
+        removeMyDonorId(targetId);
         showToast("تم حذف المتبرع بنجاح", "success");
         await loadSupabaseTables();
       });
@@ -2076,7 +2518,7 @@
         phone: document.getElementById("adminBloodPhone").value.trim(),
       };
 
-      if (editingBloodId && !isValidUuid(String(editingBloodId))) {
+      if (editingBloodId && !isRealDbId(editingBloodId)) {
         showToast("معرّف المتبرع غير صالح للتعديل في قاعدة البيانات", "error");
         return;
       }
