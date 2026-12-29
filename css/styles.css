@@ -2105,29 +2105,24 @@ body {
   color: var(--text-main);
 }
 
-.admin-publish-controls {
+.admin-action-notification {
   display: flex;
   flex-direction: column;
   gap: 8px;
   margin: 10px 0 12px;
 }
 
-.admin-publish-controls label {
+.admin-action-notification label {
   display: flex;
   align-items: center;
   gap: 8px;
   font-size: 0.84rem;
 }
 
-.admin-publish-controls input[type="checkbox"] {
+.admin-action-notification input[type="checkbox"] {
   width: 18px;
   height: 18px;
   accent-color: var(--sky-dark);
-}
-
-.admin-publication-status {
-  color: var(--danger);
-  font-weight: 700;
 }
 
 .admin-form-btns {

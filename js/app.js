@@ -30,9 +30,6 @@
   }
 
   let state = loadState();
-  for (const key of ["fares", "blood_donors", "pharmacies", "workers"]) {
-    state[key] = state[key].filter((row) => row.is_published !== false);
-  }
   let adhkarCounts = {}; // { id: count }
   let currentAdhkarCat = "after_prayer";
   let currentBloodFilter = "ALL";
@@ -51,13 +48,11 @@
     id: null,
     text: "",
     is_active: false,
-    is_published: true,
   };
   let ambulanceStatus = {
     id: 1,
     is_available: true,
     note: "",
-    is_published: true,
   };
 
   function saveState() {
@@ -734,15 +729,6 @@
     const noteText = (ambulanceStatus.note || "").trim();
     const card = document.getElementById("ambulanceCard");
     const homeBadge = document.getElementById("homeAmbulanceBadge");
-
-    if (ambulanceStatus.is_published === false) {
-      if (homeBadge) {
-        homeBadge.textContent = "الحالة غير منشورة";
-        homeBadge.className = "status-mini busy";
-      }
-      if (card) card.innerHTML = `<p class="helper-text">حالة الإسعاف غير منشورة حاليًا.</p>`;
-      return;
-    }
 
     if (homeBadge) {
       homeBadge.textContent = isAvailable ? "متاحة الآن" : "غير متاحة حاليًا";
@@ -1723,16 +1709,6 @@
       currentUser = null;
       currentUserRole = null;
     }
-    if (currentUserRole !== "admin") {
-      state.fares = state.fares.filter((row) => row.is_published !== false);
-      state.blood_donors = state.blood_donors.filter((row) => row.is_published !== false);
-      state.pharmacies = state.pharmacies.filter((row) => row.is_published !== false);
-      state.workers = state.workers.filter((row) => row.is_published !== false);
-      if (announcementData.is_published === false) {
-        announcementData = { id: null, text: "", is_active: false, is_published: false };
-        renderAnnouncement();
-      }
-    }
     updateAuthUI();
     await loadSupabaseTables();
   }
@@ -1742,7 +1718,7 @@
     const annText = document.getElementById("homeAnnouncementText");
     if (!annBar || !annText) return;
 
-    if (announcementData.is_published !== false && announcementData.is_active && announcementData.text) {
+    if (announcementData.is_active && announcementData.text) {
       annText.textContent = announcementData.text;
       annBar.classList.remove("hidden");
     } else {
@@ -1766,7 +1742,6 @@
             id: row.id ?? announcementData.id,
             text: row.text ?? row.announcement_text ?? "",
             is_active: Boolean(row.is_active ?? row.announcement_active),
-            is_published: row.is_published !== false,
           };
           renderAnnouncement();
           if (currentUserRole === "admin") renderAdminAnnouncement();
@@ -1814,8 +1789,6 @@
     if (!sb) return;
     try {
       const selectRows = (table) => sb.from(table).select("*");
-      const visibleRows = (rows) =>
-        currentUserRole === "admin" ? rows : rows.filter((row) => row.is_published !== false);
       const [faresRes, annRes, ambRes, bloodRes, pharmRes, workersRes] = await Promise.all([
         selectRows("fares"),
         selectRows("site_announcements"),
@@ -1826,7 +1799,7 @@
       ]);
 
       if (!faresRes.error && Array.isArray(faresRes.data)) {
-        state.fares = visibleRows(faresRes.data);
+        state.fares = faresRes.data;
         renderFares();
         if (currentUserRole === "admin") renderAdminFaresCrud();
       } else if (faresRes.error) {
@@ -1834,14 +1807,13 @@
       }
 
       const announcement = !annRes.error && Array.isArray(annRes.data)
-        ? visibleRows(annRes.data)[0]
+        ? annRes.data[0]
         : null;
       if (announcement) {
         announcementData = {
           id: announcement.id ?? null,
           text: announcement.text ?? announcement.announcement_text ?? "",
           is_active: Boolean(announcement.is_active ?? announcement.announcement_active),
-          is_published: announcement.is_published !== false,
         };
         renderAnnouncement();
         if (currentUserRole === "admin") renderAdminAnnouncement();
@@ -1850,7 +1822,6 @@
           id: null,
           text: "",
           is_active: currentUserRole === "admin",
-          is_published: currentUserRole === "admin",
         };
         renderAnnouncement();
         if (currentUserRole === "admin") renderAdminAnnouncement();
@@ -1858,15 +1829,13 @@
         console.warn("site_announcements load error:", annRes.error.message);
       }
 
-      const ambulance = !ambRes.error && ambRes.data &&
-        visibleRows([ambRes.data])[0];
+      const ambulance = !ambRes.error && ambRes.data;
       if (ambulance) {
         const rawAvail = ambulance.is_available;
         ambulanceStatus = {
           id: ambulance.id ?? 1,
           is_available: rawAvail === true || rawAvail === "true",
           note: ambulance.note || "",
-          is_published: ambulance.is_published !== false,
         };
         renderAmbulance();
         if (currentUserRole === "admin") renderAdminAmbulance();
@@ -1879,7 +1848,6 @@
             id: 1,
             is_available: true,
             note: "",
-            is_published: currentUserRole === "admin",
           };
           renderAmbulance();
           if (currentUserRole === "admin") renderAdminAmbulance();
@@ -1887,7 +1855,7 @@
       }
 
       if (!bloodRes.error && Array.isArray(bloodRes.data)) {
-        state.blood_donors = visibleRows(bloodRes.data);
+        state.blood_donors = bloodRes.data;
         renderBloodDonors();
         if (currentUserRole === "admin") renderAdminBloodCrud();
       } else if (bloodRes.error) {
@@ -1895,7 +1863,7 @@
       }
 
       if (!pharmRes.error && Array.isArray(pharmRes.data)) {
-        state.pharmacies = visibleRows(pharmRes.data);
+        state.pharmacies = pharmRes.data;
         renderPharmacies();
         if (currentUserRole === "admin") renderAdminPharmaciesCrud();
       } else if (pharmRes.error) {
@@ -1903,7 +1871,7 @@
       }
 
       if (!workersRes.error && Array.isArray(workersRes.data)) {
-        state.workers = visibleRows(workersRes.data);
+        state.workers = workersRes.data;
       } else {
         state.workers = [];
         if (workersRes.error) console.warn("workers load error:", workersRes.error.message);
@@ -1995,6 +1963,21 @@
     }
   }
 
+  async function getFunctionInvokeErrorMessage(error) {
+    const response = error?.context;
+    if (response instanceof Response) {
+      const body = await response.clone().json().catch(() => null);
+      const detail =
+        typeof body?.error === "string"
+          ? body.error
+          : typeof body?.message === "string"
+            ? body.message
+            : "";
+      if (detail) return `${detail} (HTTP ${response.status})`;
+    }
+    return error?.message || "خطأ غير متوقع";
+  }
+
   async function invokeAdminPush(category, title, message) {
     const sb = getSb();
     if (!sb) return "تعذر الاتصال بـSupabase.";
@@ -2009,7 +1992,7 @@
           target_url: new URL("./", window.location.href).toString(),
         },
       });
-      return error ? error.message || "خطأ غير متوقع" : null;
+      return error ? await getFunctionInvokeErrorMessage(error) : null;
     } catch (error) {
       return error instanceof Error ? error.message : "خطأ غير متوقع";
     }
@@ -2059,7 +2042,7 @@
       <div class="admin-crud-item">
         <div class="admin-crud-item-info">
           <strong>${fromVal} ← ${toVal}</strong>
-          <span>السعر: ${f.price}${f.updated_at ? " • " + f.updated_at : ""}${f.is_published === false ? ' • <span class="admin-publication-status">غير منشور</span>' : ""}</span>
+          <span>السعر: ${f.price}${f.updated_at ? " • " + f.updated_at : ""}</span>
         </div>
         <div class="admin-item-actions">
           <button type="button" class="btn-icon-edit edit-fare-btn" data-id="${f.id}" title="تعديل"><i data-lucide="pencil"></i> تعديل</button>
@@ -2078,7 +2061,6 @@
         document.getElementById("adminFareFrom").value = f.from_location || f.origin || f.from_place || "فيشا بنا";
         document.getElementById("adminFareTo").value = f.to_location || f.destination || f.to_place || "";
         document.getElementById("adminFarePrice").value = f.price || "";
-        document.getElementById("adminFarePublished").checked = f.is_published !== false;
         document.getElementById("adminFareFormTitle").textContent = "تعديل تعريفة الأجرة";
         document.getElementById("adminFareSubmitBtn").textContent = "حفظ التعديل";
         document.getElementById("adminFareCancelBtn").classList.remove("hidden");
@@ -2119,7 +2101,6 @@
       document.getElementById("adminWorkerProfession").value = workerToEdit.profession || "";
       document.getElementById("adminWorkerPhone").value = workerToEdit.phone || "";
       document.getElementById("adminWorkerNotes").value = workerToEdit.notes || "";
-      document.getElementById("adminWorkerPublished").checked = workerToEdit.is_published !== false;
       document.getElementById("adminWorkerFormTitle").textContent = "تعديل بيانات العامل";
       document.getElementById("adminWorkerSubmitBtn").textContent = "حفظ التعديل";
       document.getElementById("adminWorkerCancelBtn").classList.remove("hidden");
@@ -2154,7 +2135,7 @@
       <div class="admin-crud-item">
         <div class="admin-crud-item-info">
           <strong>${w.name}</strong>
-          <span>${w.profession || ""}${w.phone ? " • " + w.phone : ""}${w.notes ? " • " + w.notes : ""}${w.is_published === false ? ' • <span class="admin-publication-status">غير منشور</span>' : ""}</span>
+          <span>${w.profession || ""}${w.phone ? " • " + w.phone : ""}${w.notes ? " • " + w.notes : ""}</span>
         </div>
         ${
           hasValidId && currentUserRole === "admin"
@@ -2182,7 +2163,6 @@
         document.getElementById("adminWorkerProfession").value = w.profession || "";
         document.getElementById("adminWorkerPhone").value = w.phone || "";
         document.getElementById("adminWorkerNotes").value = w.notes || "";
-        document.getElementById("adminWorkerPublished").checked = w.is_published !== false;
         document.getElementById("adminWorkerFormTitle").textContent = "تعديل بيانات العامل";
         document.getElementById("adminWorkerSubmitBtn").textContent = "حفظ التعديل";
         document.getElementById("adminWorkerCancelBtn").classList.remove("hidden");
@@ -2224,8 +2204,6 @@
     if (!annInput || !annToggle) return;
     annInput.value = announcementData.text || "";
     annToggle.checked = Boolean(announcementData.is_active);
-    document.getElementById("adminAnnouncementPublished").checked =
-      announcementData.is_published !== false;
   }
 
   function updateAdminAmbulanceLabel(isAvail) {
@@ -2241,8 +2219,6 @@
     if (!toggle || !noteInput) return;
     toggle.checked = Boolean(ambulanceStatus.is_available);
     noteInput.value = ambulanceStatus.note || "";
-    document.getElementById("adminAmbulancePublished").checked =
-      ambulanceStatus.is_published !== false;
     updateAdminAmbulanceLabel(toggle.checked);
   }
 
@@ -2286,7 +2262,7 @@
       <div class="admin-crud-item">
         <div class="admin-crud-item-info">
           <strong>${displayName} <span class="blood-badge" style="font-size:0.72rem;padding:2px 7px;margin-inline-start:6px;">${normType}</span></strong>
-          <span>${metaParts.join(" • ")}${d.is_published === false ? ' • <span class="admin-publication-status">غير منشور</span>' : ""}</span>
+          <span>${metaParts.join(" • ")}</span>
         </div>
         ${
           hasValidId
@@ -2313,7 +2289,6 @@
         document.getElementById("adminBloodAge").value = d.age || "";
         document.getElementById("adminBloodType").value = normalizeBloodType(d.blood_type);
         document.getElementById("adminBloodPhone").value = d.phone || "";
-        document.getElementById("adminBloodPublished").checked = d.is_published !== false;
         document.getElementById("adminBloodFormTitle").textContent = "تعديل بيانات متبرع";
         document.getElementById("adminBloodSubmitBtn").textContent = "حفظ التعديل";
         document.getElementById("adminBloodCancelBtn").classList.remove("hidden");
@@ -2395,7 +2370,7 @@
       <div class="admin-crud-item">
         <div class="admin-crud-item-info">
           <strong>${p.name}${is24h ? ' <span class="badge-pill badge-success" style="font-size:0.68rem;padding:2px 7px;margin-inline-start:6px;">24 ساعة</span>' : ""}</strong>
-          <span>${p.phone || ""}${cleanAddress ? " • " + cleanAddress : ""}${p.is_published === false ? ' • <span class="admin-publication-status">غير منشور</span>' : ""}</span>
+          <span>${p.phone || ""}${cleanAddress ? " • " + cleanAddress : ""}</span>
         </div>
         ${
           !isCsv
@@ -2423,7 +2398,6 @@
         document.getElementById("adminPharmacyAddress").value = p.address || "";
         const is24h = p.is_24h === true || p.is_24h === "true";
         document.getElementById("adminPharmacy24h").checked = is24h;
-        document.getElementById("adminPharmacyPublished").checked = p.is_published !== false;
         document.getElementById("adminPharmacyOpenTime").value = p.open_time ? String(p.open_time).slice(0, 5) : "";
         document.getElementById("adminPharmacyCloseTime").value = p.close_time ? String(p.close_time).slice(0, 5) : "";
         togglePharmacyHoursFields(is24h);
@@ -2496,7 +2470,6 @@
         profession: document.getElementById("adminWorkerProfession").value.trim(),
         phone: document.getElementById("adminWorkerPhone").value.trim(),
         notes: notesVal || null,
-        is_published: document.getElementById("adminWorkerPublished").checked,
       };
 
       const isEditing = Boolean(editingWorkerId);
@@ -2535,7 +2508,6 @@
         age: ageVal ? Number(ageVal) : null,
         blood_type: normalizeBloodType(document.getElementById("adminBloodType").value),
         phone: document.getElementById("adminBloodPhone").value.trim(),
-        is_published: document.getElementById("adminBloodPublished").checked,
       };
 
       if (editingBloodId && !isRealDbId(editingBloodId)) {
@@ -2586,7 +2558,6 @@
         is_24h: is24h,
         open_time: is24h ? null : document.getElementById("adminPharmacyOpenTime").value || null,
         close_time: is24h ? null : document.getElementById("adminPharmacyCloseTime").value || null,
-        is_published: document.getElementById("adminPharmacyPublished").checked,
       };
 
       if (editingPharmacyId && !isValidUuid(String(editingPharmacyId))) {
@@ -2630,7 +2601,6 @@
         to_location: document.getElementById("adminFareTo").value.trim(),
         price: document.getElementById("adminFarePrice").value.trim(),
         updated_at: todayStr,
-        is_published: document.getElementById("adminFarePublished").checked,
       };
 
       const isEditing = Boolean(editingFareId);
@@ -2666,7 +2636,6 @@
       const payload = {
         text: document.getElementById("adminAnnouncementText").value.trim() || "",
         is_active: document.getElementById("adminAnnouncementActive").checked,
-        is_published: document.getElementById("adminAnnouncementPublished").checked,
       };
 
       const { data: savedRows, error } = announcementData.id !== null && announcementData.id !== undefined
@@ -2708,7 +2677,6 @@
       const payload = {
         is_available: document.getElementById("adminAmbulanceAvailable").checked,
         note: document.getElementById("adminAmbulanceNote").value.trim() || null,
-        is_published: document.getElementById("adminAmbulancePublished").checked,
       };
 
       const targetId = ambulanceStatus.id ?? 1;
@@ -2893,12 +2861,18 @@
       if (targetType === "all" && !confirm("هل تريد إرسال هذا الإشعار لجميع المشتركين المؤهلين؟")) return;
 
       const sb = getSb();
-      const { data: sessionData } = await sb.auth.getSession();
+      if (!sb) {
+        showToast("تعذر الاتصال بـSupabase.", "error");
+        return;
+      }
       const response = await sb.functions.invoke("send-notification", {
         body: { title, message, category, target_type: targetType, target_url: targetUrl },
       });
       if (response.error) {
-        showToast("تعذر إرسال الإشعار: " + (response.error.message || "خطأ غير متوقع"), "error");
+        showToast(
+          "تعذر إرسال الإشعار: " + await getFunctionInvokeErrorMessage(response.error),
+          "error"
+        );
         return;
       }
       showToast("تم إرسال الإشعار بنجاح إلى OneSignal", "success");
