@@ -22,8 +22,17 @@ Deno.serve(async (req) => {
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
     const restApiKey = Deno.env.get("ONESIGNAL_REST_API_KEY");
     const oneSignalAppId = Deno.env.get("ONESIGNAL_APP_ID");
-    if (!supabaseUrl || !serviceRoleKey || !restApiKey || !oneSignalAppId) {
-      throw new Error("SERVER_CONFIGURATION_MISSING");
+    const missingConfiguration = [
+      !supabaseUrl && "SUPABASE_URL",
+      !serviceRoleKey && "SUPABASE_SERVICE_ROLE_KEY",
+      !restApiKey && "ONESIGNAL_REST_API_KEY",
+      !oneSignalAppId && "ONESIGNAL_APP_ID",
+    ].filter(Boolean);
+    if (missingConfiguration.length) {
+      throw new HttpError(
+        `SERVER_CONFIGURATION_MISSING: ${missingConfiguration.join(", ")}`,
+        500,
+      );
     }
 
     const authorization = req.headers.get("Authorization");
