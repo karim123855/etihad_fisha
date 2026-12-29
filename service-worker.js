@@ -6,9 +6,9 @@ const APP_SHELL = [
   "./css/styles.css",
   "./js/supabaseClient.js",
   "./js/data.js",
-  "./js/app.js",
+  "./js/app.js?v=prayer-notifications-v1",
   "./js/pwa.js",
-  "./js/onesignal.js",
+  "./js/onesignal.js?v=prayer-notifications-v1",
   "./data/emergency-numbers.json",
   "./assets/logo.png",
 ];
