@@ -19,12 +19,13 @@ Deno.serve(async (req) => {
 
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
-    const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    const serviceRoleKey =
+      Deno.env.get("FISHA_SERVICE_ROLE_KEY") || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
     const restApiKey = Deno.env.get("ONESIGNAL_REST_API_KEY");
     const oneSignalAppId = Deno.env.get("ONESIGNAL_APP_ID");
     const missingConfiguration = [
       !supabaseUrl && "SUPABASE_URL",
-      !serviceRoleKey && "SUPABASE_SERVICE_ROLE_KEY",
+      !serviceRoleKey && "FISHA_SERVICE_ROLE_KEY",
       !restApiKey && "ONESIGNAL_REST_API_KEY",
       !oneSignalAppId && "ONESIGNAL_APP_ID",
     ].filter(Boolean);
