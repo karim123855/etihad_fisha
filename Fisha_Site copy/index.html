@@ -44,7 +44,8 @@
     <header class="top-bar glass-surface">
       <div class="brand-group">
         <div class="header-logo-plain" id="headerLogo" title="شعار المبادرة">
-          <img id="headerLogoImg" src="./assets/logo.png" alt="شعار المبادرة" width="44" height="44" decoding="async" fetchpriority="high" />
+          <img id="headerLogoImg" src="./assets/logo.png" alt="شعار المبادرة" width="44" height="44" decoding="async"
+            fetchpriority="high" />
           <span id="headerLogoFallback" class="hidden">ف</span>
         </div>
       </div>
@@ -89,7 +90,8 @@
         <!-- Clock, Date & Next Prayer Countdown Card -->
         <div class="glass-card hero-clock-card" id="heroClockCard">
           <div class="hero-clock-bg" aria-hidden="true">
-            <img class="hero-clock-bg-img" id="heroClockBgImg" alt="" width="760" height="280" decoding="async" fetchpriority="high" />
+            <img class="hero-clock-bg-img" id="heroClockBgImg" alt="" width="760" height="280" decoding="async"
+              fetchpriority="high" />
           </div>
           <div class="clock-top-row">
             <div>
@@ -240,6 +242,7 @@
       <section id="tab-health" class="tab-view" aria-label="الصحة والطوارئ">
         <div class="segmented-control glass-surface scrollable-seg">
           <button class="seg-btn active" data-subtab="health-ambulance">الإسعاف</button>
+          <button class="seg-btn" data-subtab="health-emergency">أرقام الطوارئ</button>
           <button class="seg-btn" data-subtab="health-blood">فصائل الدم</button>
           <button class="seg-btn" data-subtab="health-pharmacies">الصيدليات</button>
         </div>
@@ -257,6 +260,23 @@
             <a href="tel:123" class="btn-danger-lg">
               <i data-lucide="phone-call"></i> اتصال فوري بـ 123
             </a>
+          </div>
+        </div>
+
+        <!-- Sub-tab: Emergency Numbers -->
+        <div id="sub-health-emergency" class="subtab-view">
+          <div class="glass-card">
+            <div class="card-title-row">
+              <h3><i data-lucide="siren"></i> أرقام الطوارئ</h3>
+              <span class="emergency-offline-pill">
+                <i data-lucide="wifi-off"></i>
+                متاح بدون إنترنت
+              </span>
+            </div>
+            <p class="helper-text">أرقام الاستغاثة والطوارئ المصرية الرسمية — اضغط للاتصال أو النسخ السريع</p>
+            <div class="emergency-grid" id="emergencyNumbersGrid">
+              <!-- Rendered dynamically from data/emergency-numbers.json with offline cache -->
+            </div>
           </div>
         </div>
 
@@ -284,7 +304,8 @@
                 </button>
               </div>
               <p class="helper-text user-blood-hint" id="userBloodFormHint">
-                يمكنك تسجيل نفسك أو أفراد عائلتك (والدك، أخيك...) واحدًا تلو الآخر. يمكنك تعديل أو حذف الأسماء التي أضفتها فقط.
+                يمكنك تسجيل نفسك أو أفراد عائلتك (والدك، أخيك...) واحدًا تلو الآخر. يمكنك تعديل أو حذف الأسماء التي
+                أضفتها فقط.
               </p>
               <form id="userBloodForm" class="admin-crud-form">
                 <div class="admin-crud-grid">
@@ -305,7 +326,7 @@
                 </div>
                 <div class="admin-form-btns">
                   <button type="submit" class="btn-primary" id="userBloodSubmitBtn">
-                    <i data-lucide="plus-circle"></i> إضافة للقائمة
+                    <i data-lucide="plus-circle"></i> إضافة
                   </button>
                   <button type="button" class="btn-outline-sm hidden" id="userBloodCancelEditBtn">إلغاء التعديل</button>
                 </div>
@@ -425,7 +446,8 @@
         <!-- About Initiative Banner -->
         <div class="glass-card about-hero-card">
           <div class="logo-avatar lg">
-            <img id="aboutLogoImg" src="./assets/logo.png" alt="شعار المبادرة" width="72" height="72" loading="lazy" decoding="async" />
+            <img id="aboutLogoImg" src="./assets/logo.png" alt="شعار المبادرة" width="72" height="72" loading="lazy"
+              decoding="async" />
             <span id="aboutLogoFallback" class="hidden">ف</span>
           </div>
           <h2 id="aboutInitiativeName">مبادرة فيشا بنا</h2>
@@ -441,7 +463,8 @@
 
           <div class="payment-method-box">
             <div class="pm-info">
-              <img src="./assets/payments/vodafone-cash.png" alt="فودافون كاش" class="pm-icon-img" width="25" height="28" loading="lazy" decoding="async" />
+              <img src="./assets/payments/vodafone-cash.png" alt="فودافون كاش" class="pm-icon-img" width="25"
+                height="28" loading="lazy" decoding="async" />
               <strong id="vfCashNumber" dir="ltr">01009843183</strong>
             </div>
             <button class="btn-copy" data-copy-target="vfCashNumber">
@@ -451,7 +474,8 @@
 
           <div class="payment-method-box">
             <div class="pm-info">
-              <img src="./assets/payments/instapay.png" alt="إنستاباي" class="pm-icon-img" width="28" height="28" loading="lazy" decoding="async" />
+              <img src="./assets/payments/instapay.png" alt="إنستاباي" class="pm-icon-img" width="28" height="28"
+                loading="lazy" decoding="async" />
               <strong id="instaPayHandle" dir="ltr">01114135058</strong>
             </div>
             <button class="btn-copy" data-copy-target="instaPayHandle">
@@ -538,6 +562,7 @@
           <button type="button" class="seg-btn" data-admintab="blood">فصائل الدم</button>
           <button type="button" class="seg-btn" data-admintab="pharmacies">الصيدليات</button>
           <button type="button" class="seg-btn" data-admintab="workers">العمالة الماهرة</button>
+          <button type="button" class="seg-btn" data-admintab="notifications">إدارة الإشعارات</button>
         </div>
 
         <!-- Admin Tab: Fares (3 fields: من، إلى، السعر) -->
@@ -696,6 +721,49 @@
           </form>
           <div id="adminWorkersCrudList" class="admin-crud-list"></div>
         </div>
+
+        <!-- Admin Tab: Push Notifications -->
+        <div id="adminTab-notifications" class="admin-tab-pane hidden">
+          <div class="glass-card admin-crud-form">
+            <h4>إرسال إشعار يدوي</h4>
+            <div class="admin-crud-grid">
+              <input type="text" id="adminPushTitle" maxlength="100" placeholder="عنوان الإشعار" required />
+              <select id="adminPushCategory">
+                <option value="announcements">الإعلانات العامة</option>
+                <option value="village_news">أخبار القرية</option>
+                <option value="services">الخدمات والتحديثات</option>
+                <option value="emergency">الطوارئ والتنبيهات العاجلة</option>
+                <option value="community">أنشطة المجتمع</option>
+              </select>
+              <select id="adminPushAudience">
+                <option value="all">جميع المشتركين المؤهلين</option>
+                <option value="announcements">مشتركو الإعلانات</option>
+                <option value="village_news">مشتركو أخبار القرية</option>
+                <option value="services">مشتركو الخدمات</option>
+                <option value="emergency">مشتركو الطوارئ</option>
+                <option value="community">مشتركو أنشطة المجتمع</option>
+              </select>
+              <input type="text" id="adminPushUrl" placeholder="رابط الوجهة (اختياري)" />
+            </div>
+            <div class="form-group mt-12">
+              <label for="adminPushMessage">نص الإشعار</label>
+              <textarea id="adminPushMessage" rows="3" maxlength="1000" required></textarea>
+            </div>
+            <button type="button" class="btn-primary full-width mt-12" id="adminPushSendBtn">
+              إرسال الإشعار
+            </button>
+          </div>
+
+          <div class="glass-card admin-crud-form">
+            <h4>إعدادات الفئات والإشعارات التلقائية</h4>
+            <div id="notificationSettingsList"></div>
+          </div>
+
+          <div class="glass-card admin-crud-form">
+            <h4>أحدث حملات الإشعارات</h4>
+            <div id="notificationCampaignHistory" class="admin-crud-list"></div>
+          </div>
+        </div>
       </section>
 
       <footer class="site-footer" aria-label="حقوق التطوير">
@@ -733,10 +801,18 @@
   <div class="modal-overlay hidden" id="notificationsModal" role="dialog" aria-modal="true">
     <div class="modal-card glass-card">
       <div class="modal-header">
-        <h3><i data-lucide="bell"></i> مركز الإشعارات</h3>
+        <h3><i data-lucide="bell"></i> إشعارات فيشا بنا</h3>
         <button class="close-modal" data-close="notificationsModal"><i data-lucide="x"></i></button>
       </div>
-      <div id="notificationsList" class="notifications-list"></div>
+      <div class="notification-setup">
+        <p class="helper-text">خليك دايمًا على اطلاع بأخبار فيشا بنا والخدمات والإعلانات المهمة.</p>
+        <button type="button" class="btn-primary full-width" id="activatePushBtn">
+          <i data-lucide="bell-ring"></i> تفعيل الإشعارات
+        </button>
+        <p id="pushStateMessage" class="push-state-message" role="status"></p>
+        <div id="pushPreferences" class="push-preferences"></div>
+        <button type="button" class="btn-outline-sm full-width hidden" id="unsubscribePushBtn">تعطيل الإشعارات على هذا الجهاز</button>
+      </div>
     </div>
   </div>
 
@@ -775,6 +851,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
   <script src="./js/supabaseClient.js" defer></script>
   <script src="./js/data.js" defer></script>
+  <script src="./js/onesignal.js" defer></script>
   <script src="./js/app.js" defer></script>
   <script src="./js/pwa.js" defer></script>
 </body>
