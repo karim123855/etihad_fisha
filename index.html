@@ -562,6 +562,7 @@
         <div id="adminTab-fares" class="admin-tab-pane active">
           <form id="adminFareForm" class="glass-card admin-crud-form">
             <h4 id="adminFareFormTitle">إضافة خط / أجرة جديدة</h4>
+          <button type="button" class="seg-btn" data-admintab="notifications">إدارة الإشعارات</button>
             <div class="admin-crud-grid">
               <input type="text" id="adminFareFrom" placeholder="من (مثلاً: فيشا بنا)" required />
               <input type="text" id="adminFareTo" placeholder="إلى (مثلاً: المنصورة)" required />
@@ -721,6 +722,49 @@
       </footer>
     </main>
 
+        <!-- Admin Tab: Push Notifications -->
+        <div id="adminTab-notifications" class="admin-tab-pane hidden">
+          <div class="glass-card admin-crud-form">
+            <h4>إرسال إشعار يدوي</h4>
+            <div class="admin-crud-grid">
+              <input type="text" id="adminPushTitle" maxlength="100" placeholder="عنوان الإشعار" required />
+              <select id="adminPushCategory">
+                <option value="announcements">الإعلانات العامة</option>
+                <option value="village_news">أخبار القرية</option>
+                <option value="services">الخدمات والتحديثات</option>
+                <option value="emergency">الطوارئ والتنبيهات العاجلة</option>
+                <option value="community">أنشطة المجتمع</option>
+              </select>
+              <select id="adminPushAudience">
+                <option value="all">جميع المشتركين المؤهلين</option>
+                <option value="announcements">مشتركو الإعلانات</option>
+                <option value="village_news">مشتركو أخبار القرية</option>
+                <option value="services">مشتركو الخدمات</option>
+                <option value="emergency">مشتركو الطوارئ</option>
+                <option value="community">مشتركو أنشطة المجتمع</option>
+              </select>
+              <input type="text" id="adminPushUrl" placeholder="رابط الوجهة (اختياري)" />
+            </div>
+            <div class="form-group mt-12">
+              <label for="adminPushMessage">نص الإشعار</label>
+              <textarea id="adminPushMessage" rows="3" maxlength="1000" required></textarea>
+            </div>
+            <button type="button" class="btn-primary full-width mt-12" id="adminPushSendBtn">
+              إرسال الإشعار
+            </button>
+          </div>
+
+          <div class="glass-card admin-crud-form">
+            <h4>إعدادات الفئات والإشعارات التلقائية</h4>
+            <div id="notificationSettingsList"></div>
+          </div>
+
+          <div class="glass-card admin-crud-form">
+            <h4>أحدث حملات الإشعارات</h4>
+            <div id="notificationCampaignHistory" class="admin-crud-list"></div>
+          </div>
+        </div>
+
     <!-- Floating Glass Bottom Navigation -->
     <nav class="bottom-nav glass-surface" aria-label="التنقل الرئيسي">
       <button class="nav-item active" data-tab="home">
@@ -751,10 +795,18 @@
   <div class="modal-overlay hidden" id="notificationsModal" role="dialog" aria-modal="true">
     <div class="modal-card glass-card">
       <div class="modal-header">
-        <h3><i data-lucide="bell"></i> مركز الإشعارات</h3>
+        <h3><i data-lucide="bell"></i> إشعارات فيشا بنا</h3>
         <button class="close-modal" data-close="notificationsModal"><i data-lucide="x"></i></button>
       </div>
-      <div id="notificationsList" class="notifications-list"></div>
+      <div class="notification-setup">
+        <p class="helper-text">خليك دايمًا على اطلاع بأخبار فيشا بنا والخدمات والإعلانات المهمة.</p>
+        <button type="button" class="btn-primary full-width" id="activatePushBtn">
+          <i data-lucide="bell-ring"></i> تفعيل الإشعارات
+        </button>
+        <p id="pushStateMessage" class="push-state-message" role="status"></p>
+        <div id="pushPreferences" class="push-preferences"></div>
+        <button type="button" class="btn-outline-sm full-width hidden" id="unsubscribePushBtn">تعطيل الإشعارات على هذا الجهاز</button>
+      </div>
     </div>
   </div>
 
@@ -797,4 +849,4 @@
   <script src="./js/pwa.js" defer></script>
 </body>
 
-</html>
+</html>  <script src="./js/onesignal.js" defer></script>

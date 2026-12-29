@@ -1,4 +1,4 @@
-const CACHE_NAME = "fisha-bana-shell-v3";
+const CACHE_NAME = "fisha-bana-shell-v4";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -8,6 +8,7 @@ const APP_SHELL = [
   "./js/data.js",
   "./js/app.js",
   "./js/pwa.js",
+  "./js/onesignal.js",
   "./data/emergency-numbers.json",
   "./assets/logo.png",
 ];
@@ -95,6 +96,25 @@ self.addEventListener("fetch", (event) => {
         if (res) return res;
         return new Response("", { status: 504, statusText: "Offline" });
       });
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const rawUrl = event.notification?.data?.url;
+  let targetUrl;
+  try {
+    targetUrl = rawUrl ? new URL(rawUrl, self.location.origin).href : new URL("./", self.registration.scope).href;
+  } catch {
+    targetUrl = new URL("./", self.registration.scope).href;
+  }
+  event.waitUntil(
+    clients.matchAll({ type: "window", includeUncontrolled: true }).then((windowClients) => {
+      for (const client of windowClients) {
+        if (client.url === targetUrl && "focus" in client) return client.focus();
+      }
+      if (clients.openWindow) return clients.openWindow(targetUrl);
     }),
   );
 });

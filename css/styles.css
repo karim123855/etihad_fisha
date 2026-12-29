@@ -3006,3 +3006,40 @@ body {
   height: 16px;
   flex-shrink: 0;
 }
+
+.notification-setup {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.push-state-message {
+  min-height: 38px;
+  margin: 2px 0 6px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(14, 165, 233, 0.08);
+  color: var(--text-main);
+  font-size: 0.82rem;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.push-preferences {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.notification-setting-row {
+  align-items: center;
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) repeat(3, auto);
+  gap: 8px;
+}
+
+@media (max-width: 480px) {
+  .notification-setting-row {
+    grid-template-columns: 1fr repeat(3, auto);
+  }
+}

@@ -1,7 +1,5 @@
 (function () {
   const STORAGE_KEY = "fisha_bana_mvp_v1";
-  // ضع إيميل الأدمن هنا لفتح لوحة الإدارة عند تسجيل الدخول به
-  const ADMIN_EMAIL = "kmr762038@gmail.com";
 
   function loadState() {
     try {
@@ -641,16 +639,8 @@
     });
 
     document.getElementById("enableNotifBtn").addEventListener("click", async () => {
-      if (!("Notification" in window)) {
-        showToast("المتصفح لا يدعم إشعارات النظام، سيتم استخدام التنبيهات الداخلية", "info");
-        return;
-      }
-      const perm = await Notification.requestPermission();
-      if (perm === "granted") {
-        showToast("تم تفعيل إشعارات الصلاة بنجاح!", "success");
-      } else {
-        showToast("لم يتم منح إذن الإشعارات", "error");
-      }
+      renderPushPreferencesModal();
+      document.getElementById("notificationsModal").classList.remove("hidden");
     });
 
     document.getElementById("testAdhkarNotifBtn").addEventListener("click", () => {
@@ -1701,8 +1691,13 @@
 
     if (session?.user) {
       currentUser = session.user;
-      const userEmail = (session.user.email || "").trim().toLowerCase();
-      currentUserRole = userEmail === ADMIN_EMAIL.trim().toLowerCase() ? "admin" : "user";
+      const sb = getSb();
+      if (sb) {
+        const { data: isAdmin, error } = await sb.rpc("is_notification_admin");
+        currentUserRole = !error && isAdmin === true ? "admin" : "user";
+      } else {
+        currentUserRole = "user";
+      }
     } else {
       currentUser = null;
       currentUserRole = null;
@@ -2560,9 +2555,168 @@
     });
   }
 
+  async function renderPushPreferencesModal() {
+    const api = window.FishaNotifications;
+    const stateMessage = document.getElementById("pushStateMessage");
+    const preferencesEl = document.getElementById("pushPreferences");
+    const activateBtn = document.getElementById("activatePushBtn");
+    const unsubscribeBtn = document.getElementById("unsubscribePushBtn");
+    if (!api) return;
+
+    const prefs = api.getPreferences();
+    preferencesEl.innerHTML = api.CATEGORIES.map(([key, label]) => `
+      <div class="setting-row">
+        <div><strong>${label}</strong></div>
+        <label class="switch">
+          <input type="checkbox" data-push-category="${key}" ${prefs[key] !== false ? "checked" : ""}>
+          <span class="slider"></span>
+        </label>
+      </div>
+    `).join("");
+
+    preferencesEl.querySelectorAll("[data-push-category]").forEach((input) => {
+      input.addEventListener("change", async () => {
+        await api.setCategory(input.dataset.pushCategory, input.checked);
+      });
+    });
+
+    let state;
+    try {
+      state = await api.getState();
+    } catch {
+      state = { state: "FAILED", permission: "unknown" };
+    }
+
+    const messages = {
+      NOT_CONFIGURED: "إعدادات الإشعارات قيد التهيئة من قبل إدارة الموقع.",
+      UNSUPPORTED: "متصفحك لا يدعم إشعارات الويب على هذا الجهاز.",
+      DENIED: "تم رفض إذن الإشعارات سابقًا. فعّله من إعدادات المتصفح لهذا الموقع.",
+      NOT_REQUESTED: "اختر تفعيل الإشعارات لتصلك آخر الأخبار والتحديثات.",
+      NOT_OPTED_IN: "الإذن متاح، لكن اشتراك الإشعارات غير مفعل بعد.",
+      SUBSCRIBED: "تم تفعيل الإشعارات بنجاح. هيوصلك كل جديد حسب اختياراتك.",
+      FAILED: "تعذر تهيئة الإشعارات حاليًا. حاول مرة أخرى لاحقًا.",
+    };
+    stateMessage.textContent = messages[state.state] || messages.FAILED;
+    activateBtn.classList.toggle("hidden", ["SUBSCRIBED", "DENIED", "UNSUPPORTED", "NOT_CONFIGURED"].includes(state.state));
+    unsubscribeBtn.classList.toggle("hidden", state.state !== "SUBSCRIBED");
+  }
+
+  function initPushPreferences() {
+    document.getElementById("activatePushBtn")?.addEventListener("click", async () => {
+      const api = window.FishaNotifications;
+      if (!api) return;
+      const result = await api.activate();
+      showToast(
+        result.ok ? "تم تفعيل الإشعارات بنجاح" : "تعذر تفعيل الإشعارات",
+        result.ok ? "success" : "error"
+      );
+      await renderPushPreferencesModal();
+    });
+    document.getElementById("unsubscribePushBtn")?.addEventListener("click", async () => {
+      await window.FishaNotifications?.unsubscribe();
+      showToast("تم تعطيل الإشعارات على هذا الجهاز", "success");
+      await renderPushPreferencesModal();
+    });
+  }
+
+  async function loadNotificationAdmin() {
+    if (currentUserRole !== "admin") return;
+    const sb = getSb();
+    if (!sb) return;
+
+    const [settingsRes, campaignsRes] = await Promise.all([
+      sb.from("notification_settings").select("*").order("category"),
+      sb.from("notification_campaigns").select("*").order("created_at", { ascending: false }).limit(20),
+    ]);
+
+    if (!settingsRes.error) {
+      const labels = {
+        village_news: "أخبار القرية",
+        announcements: "الإعلانات العامة",
+        services: "الخدمات والتحديثات",
+        emergency: "الطوارئ والتنبيهات العاجلة",
+        community: "أنشطة المجتمع",
+      };
+      document.getElementById("notificationSettingsList").innerHTML = (settingsRes.data || []).map((setting) => `
+        <div class="setting-row notification-setting-row" data-category="${setting.category}">
+          <div><strong>${labels[setting.category] || setting.category}</strong></div>
+          <label class="switch" title="الفئة متاحة عالميًا">
+            <input type="checkbox" data-setting="enabled" ${setting.enabled ? "checked" : ""}>
+            <span class="slider"></span>
+          </label>
+          <label class="switch" title="السماح بالإرسال اليدوي">
+            <input type="checkbox" data-setting="manual_enabled" ${setting.manual_enabled ? "checked" : ""}>
+            <span class="slider"></span>
+          </label>
+          <label class="switch" title="السماح بالإشعارات التلقائية">
+            <input type="checkbox" data-setting="automatic_enabled" ${setting.automatic_enabled ? "checked" : ""}>
+            <span class="slider"></span>
+          </label>
+        </div>
+      `).join("");
+
+      document.querySelectorAll(".notification-setting-row input").forEach((input) => {
+        input.addEventListener("change", async () => {
+          const row = input.closest(".notification-setting-row");
+          const field = input.dataset.setting;
+          await sb.from("notification_settings").update({
+            [field]: input.checked,
+            updated_at: new Date().toISOString(),
+          }).eq("category", row.dataset.category);
+          showToast("تم حفظ إعداد الإشعار", "success");
+        });
+      });
+    }
+
+    if (!campaignsRes.error) {
+      document.getElementById("notificationCampaignHistory").innerHTML =
+        (campaignsRes.data || []).map((campaign) => `
+          <div class="admin-crud-item">
+            <div class="admin-crud-item-info">
+              <strong>${escapeHtml(campaign.title)}</strong>
+              <span>${campaign.status} • ${new Date(campaign.created_at).toLocaleString("ar-EG")}</span>
+              ${campaign.error_message ? `<span>${escapeHtml(campaign.error_message)}</span>` : ""}
+            </div>
+          </div>
+        `).join("") || '<p class="helper-text">لا توجد حملات سابقة.</p>';
+    }
+  }
+
+  function initNotificationAdmin() {
+    document.getElementById("adminPushSendBtn")?.addEventListener("click", async () => {
+      if (currentUserRole !== "admin") return;
+      const title = document.getElementById("adminPushTitle").value.trim();
+      const message = document.getElementById("adminPushMessage").value.trim();
+      const category = document.getElementById("adminPushCategory").value;
+      const targetType = document.getElementById("adminPushAudience").value;
+      const targetUrl = document.getElementById("adminPushUrl").value.trim();
+      if (!title || !message) {
+        showToast("أدخل عنوان ونص الإشعار", "error");
+        return;
+      }
+      if (targetType === "all" && !confirm("هل تريد إرسال هذا الإشعار لجميع المشتركين المؤهلين؟")) return;
+
+      const sb = getSb();
+      const { data: sessionData } = await sb.auth.getSession();
+      const response = await sb.functions.invoke("send-notification", {
+        body: { title, message, category, target_type: targetType, target_url: targetUrl },
+      });
+      if (response.error) {
+        showToast("تعذر إرسال الإشعار: " + (response.error.message || "خطأ غير متوقع"), "error");
+        return;
+      }
+      showToast("تم إرسال الإشعار بنجاح إلى OneSignal", "success");
+      document.getElementById("adminPushTitle").value = "";
+      document.getElementById("adminPushMessage").value = "";
+      await loadNotificationAdmin();
+    });
+
+    document.querySelector('#adminTabs .seg-btn[data-admintab="notifications"]')?.addEventListener("click", loadNotificationAdmin);
+  }
+
   function initModals() {
     document.getElementById("notifBellBtn").addEventListener("click", () => {
-      renderNotificationsModal();
+      renderPushPreferencesModal();
       document.getElementById("notificationsModal").classList.remove("hidden");
     });
 
@@ -2609,6 +2763,8 @@
     renderWorkers();
     initCopyButtons();
     initModals();
+    initPushPreferences();
+    initNotificationAdmin();
     initAdminCrud();
     initAuth();
     loadSupabaseTables();
