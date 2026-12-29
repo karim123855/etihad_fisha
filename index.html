@@ -568,6 +568,10 @@
               <input type="text" id="adminFareTo" placeholder="إلى (مثلاً: المنصورة)" required />
               <input type="text" id="adminFarePrice" placeholder="السعر (مثلاً: 15 جنيه)" required />
             </div>
+            <div class="admin-publish-controls">
+              <label><input type="checkbox" id="adminFarePublished" checked /> نشر على الموقع</label>
+              <label><input type="checkbox" id="adminFarePush" /> إرسال إشعار للمشتركين</label>
+            </div>
             <div class="admin-form-btns">
               <button type="submit" class="btn-primary" id="adminFareSubmitBtn">إضافة أجرة</button>
               <button type="button" class="btn-outline-sm hidden" id="adminFareCancelBtn">إلغاء التعديل</button>
@@ -588,13 +592,18 @@
 
             <div class="setting-row">
               <div>
-                <strong>تفعيل الإعلان في الرئيسية</strong>
-                <p class="helper-text">إظهار أو إخفاء الإعلان لجميع المستخدمين</p>
+                <strong>عرض شريط الإعلان في الرئيسية</strong>
+                <p class="helper-text">إظهار أو إخفاء الشريط في الصفحة الرئيسية</p>
               </div>
               <label class="switch">
-                <input type="checkbox" id="adminAnnouncementActive" />
+                <input type="checkbox" id="adminAnnouncementActive" checked />
                 <span class="slider"></span>
               </label>
+            </div>
+
+            <div class="admin-publish-controls">
+              <label><input type="checkbox" id="adminAnnouncementPublished" checked /> نشر على الموقع</label>
+              <label><input type="checkbox" id="adminAnnouncementPush" /> إرسال إشعار للمشتركين</label>
             </div>
 
             <button type="submit" class="btn-primary full-width mt-12" id="adminAnnouncementSaveBtn">
@@ -622,6 +631,11 @@
             <div class="form-group mt-12">
               <label for="adminAmbulanceNote">ملاحظة (اختياري)</label>
               <input type="text" id="adminAmbulanceNote" placeholder="مثلاً: في مشوار بالمنصورة أو رقم تليفون بديل" />
+            </div>
+
+            <div class="admin-publish-controls">
+              <label><input type="checkbox" id="adminAmbulancePublished" checked /> نشر الحالة على الموقع</label>
+              <label><input type="checkbox" id="adminAmbulancePush" /> إرسال إشعار للمشتركين</label>
             </div>
 
             <button type="submit" class="btn-primary full-width mt-12" id="adminAmbulanceSaveBtn">
@@ -652,6 +666,10 @@
                 <option value="O-">O-</option>
               </select>
               <input type="tel" id="adminBloodPhone" placeholder="رقم التليفون" required />
+            </div>
+            <div class="admin-publish-controls">
+              <label><input type="checkbox" id="adminBloodPublished" checked /> نشر على الموقع</label>
+              <label><input type="checkbox" id="adminBloodPush" /> إرسال إشعار للمشتركين</label>
             </div>
             <div class="admin-form-btns">
               <button type="submit" class="btn-primary" id="adminBloodSubmitBtn">إضافة متبرع</button>
@@ -690,6 +708,10 @@
                 <span class="slider"></span>
               </label>
             </div>
+            <div class="admin-publish-controls">
+              <label><input type="checkbox" id="adminPharmacyPublished" checked /> نشر على الموقع</label>
+              <label><input type="checkbox" id="adminPharmacyPush" /> إرسال إشعار للمشتركين</label>
+            </div>
             <div class="admin-form-btns mt-12">
               <button type="submit" class="btn-primary" id="adminPharmacySubmitBtn">إضافة صيدلية</button>
               <button type="button" class="btn-outline-sm hidden" id="adminPharmacyCancelBtn">إلغاء التعديل</button>
@@ -707,6 +729,10 @@
               <input type="text" id="adminWorkerProfession" placeholder="المهنة / التخصص (مثلاً: سباك)" required />
               <input type="tel" id="adminWorkerPhone" placeholder="رقم التليفون" required />
               <input type="text" id="adminWorkerNotes" placeholder="ملاحظات (اختياري)" />
+            </div>
+            <div class="admin-publish-controls">
+              <label><input type="checkbox" id="adminWorkerPublished" checked /> نشر على الموقع</label>
+              <label><input type="checkbox" id="adminWorkerPush" /> إرسال إشعار للمشتركين</label>
             </div>
             <div class="admin-form-btns">
               <button type="submit" class="btn-primary" id="adminWorkerSubmitBtn">إضافة عامل</button>

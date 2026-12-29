@@ -30,6 +30,9 @@
   }
 
   let state = loadState();
+  for (const key of ["fares", "blood_donors", "pharmacies", "workers"]) {
+    state[key] = state[key].filter((row) => row.is_published !== false);
+  }
   let adhkarCounts = {}; // { id: count }
   let currentAdhkarCat = "after_prayer";
   let currentBloodFilter = "ALL";
@@ -48,11 +51,13 @@
     id: null,
     text: "",
     is_active: false,
+    is_published: true,
   };
   let ambulanceStatus = {
     id: 1,
     is_available: true,
     note: "",
+    is_published: true,
   };
 
   function saveState() {
@@ -729,6 +734,15 @@
     const noteText = (ambulanceStatus.note || "").trim();
     const card = document.getElementById("ambulanceCard");
     const homeBadge = document.getElementById("homeAmbulanceBadge");
+
+    if (ambulanceStatus.is_published === false) {
+      if (homeBadge) {
+        homeBadge.textContent = "الحالة غير منشورة";
+        homeBadge.className = "status-mini busy";
+      }
+      if (card) card.innerHTML = `<p class="helper-text">حالة الإسعاف غير منشورة حاليًا.</p>`;
+      return;
+    }
 
     if (homeBadge) {
       homeBadge.textContent = isAvailable ? "متاحة الآن" : "غير متاحة حاليًا";
@@ -1559,7 +1573,12 @@
             showToast("تعذر حذف العامل: " + error.message, "error");
             return;
           }
-          showToast("تم حذف العامل بنجاح", "success");
+          await offerDeletePushNotification(
+            "services",
+            "تحديث خدمات القرية",
+            "تم حذف بيانات عامل أو مهني من الموقع.",
+            "تم حذف العامل بنجاح"
+          );
           await loadSupabaseTables();
         });
       });
@@ -1596,6 +1615,8 @@
   // ==================== MODALS & ADMIN PANEL ====================
   function renderNotificationsModal() {
     const list = document.getElementById("notificationsList");
+    if (!list) return;
+    if (!list) return;
     if (!state.notifications.length) {
       list.innerHTML = `<p class="helper-text">لا توجد إشعارات جديدة.</p>`;
       return;
@@ -1702,7 +1723,18 @@
       currentUser = null;
       currentUserRole = null;
     }
+    if (currentUserRole !== "admin") {
+      state.fares = state.fares.filter((row) => row.is_published !== false);
+      state.blood_donors = state.blood_donors.filter((row) => row.is_published !== false);
+      state.pharmacies = state.pharmacies.filter((row) => row.is_published !== false);
+      state.workers = state.workers.filter((row) => row.is_published !== false);
+      if (announcementData.is_published === false) {
+        announcementData = { id: null, text: "", is_active: false, is_published: false };
+        renderAnnouncement();
+      }
+    }
     updateAuthUI();
+    await loadSupabaseTables();
   }
 
   function renderAnnouncement() {
@@ -1710,7 +1742,7 @@
     const annText = document.getElementById("homeAnnouncementText");
     if (!annBar || !annText) return;
 
-    if (announcementData.is_active && announcementData.text) {
+    if (announcementData.is_published !== false && announcementData.is_active && announcementData.text) {
       annText.textContent = announcementData.text;
       annBar.classList.remove("hidden");
     } else {
@@ -1718,15 +1750,6 @@
       annBar.classList.add("hidden");
     }
     refreshIcons();
-  }
-
-  function notifyAnnouncementIfNew(text, isActive) {
-    const clean = (text || "").trim();
-    if (!isActive || !clean) return;
-    const lastNotified = localStorage.getItem("fisha_last_announcement_notified");
-    if (lastNotified === clean) return;
-    localStorage.setItem("fisha_last_announcement_notified", clean);
-    triggerLocalNotification("تنبيه هام", clean);
   }
 
   function subscribeAnnouncementRealtime() {
@@ -1743,9 +1766,9 @@
             id: row.id ?? announcementData.id,
             text: row.text ?? row.announcement_text ?? "",
             is_active: Boolean(row.is_active ?? row.announcement_active),
+            is_published: row.is_published !== false,
           };
           renderAnnouncement();
-          notifyAnnouncementIfNew(announcementData.text, announcementData.is_active);
           if (currentUserRole === "admin") renderAdminAnnouncement();
         }
       )
@@ -1790,42 +1813,60 @@
     const sb = getSb();
     if (!sb) return;
     try {
+      const selectRows = (table) => sb.from(table).select("*");
+      const visibleRows = (rows) =>
+        currentUserRole === "admin" ? rows : rows.filter((row) => row.is_published !== false);
       const [faresRes, annRes, ambRes, bloodRes, pharmRes, workersRes] = await Promise.all([
-        sb.from("fares").select("*"),
-        sb.from("site_announcements").select("*").limit(1).maybeSingle(),
-        sb.from("ambulance_status").select("*").order("id", { ascending: true }).limit(1).maybeSingle(),
-        sb.from("blood_donors").select("*").order("id", { ascending: false }),
-        sb.from("pharmacies").select("*").order("id", { ascending: false }),
-        sb.from("workers").select("*").order("id", { ascending: false }),
+        selectRows("fares"),
+        selectRows("site_announcements"),
+        selectRows("ambulance_status").order("id", { ascending: true }).limit(1).maybeSingle(),
+        selectRows("blood_donors").order("id", { ascending: false }),
+        selectRows("pharmacies").order("id", { ascending: false }),
+        selectRows("workers").order("id", { ascending: false }),
       ]);
 
       if (!faresRes.error && Array.isArray(faresRes.data)) {
-        state.fares = faresRes.data;
+        state.fares = visibleRows(faresRes.data);
         renderFares();
         if (currentUserRole === "admin") renderAdminFaresCrud();
       } else if (faresRes.error) {
         console.warn("fares load error:", faresRes.error.message);
       }
 
-      if (!annRes.error && annRes.data) {
+      const announcement = !annRes.error && Array.isArray(annRes.data)
+        ? visibleRows(annRes.data)[0]
+        : null;
+      if (announcement) {
         announcementData = {
-          id: annRes.data.id ?? null,
-          text: annRes.data.text ?? annRes.data.announcement_text ?? "",
-          is_active: Boolean(annRes.data.is_active ?? annRes.data.announcement_active),
+          id: announcement.id ?? null,
+          text: announcement.text ?? announcement.announcement_text ?? "",
+          is_active: Boolean(announcement.is_active ?? announcement.announcement_active),
+          is_published: announcement.is_published !== false,
         };
         renderAnnouncement();
-        notifyAnnouncementIfNew(announcementData.text, announcementData.is_active);
+        if (currentUserRole === "admin") renderAdminAnnouncement();
+      } else if (!annRes.error) {
+        announcementData = {
+          id: null,
+          text: "",
+          is_active: currentUserRole === "admin",
+          is_published: currentUserRole === "admin",
+        };
+        renderAnnouncement();
         if (currentUserRole === "admin") renderAdminAnnouncement();
       } else if (annRes.error) {
         console.warn("site_announcements load error:", annRes.error.message);
       }
 
-      if (!ambRes.error && ambRes.data) {
-        const rawAvail = ambRes.data.is_available;
+      const ambulance = !ambRes.error && ambRes.data &&
+        visibleRows([ambRes.data])[0];
+      if (ambulance) {
+        const rawAvail = ambulance.is_available;
         ambulanceStatus = {
-          id: ambRes.data.id ?? 1,
+          id: ambulance.id ?? 1,
           is_available: rawAvail === true || rawAvail === "true",
-          note: ambRes.data.note || "",
+          note: ambulance.note || "",
+          is_published: ambulance.is_published !== false,
         };
         renderAmbulance();
         if (currentUserRole === "admin") renderAdminAmbulance();
@@ -1834,11 +1875,19 @@
           console.warn("ambulance_status load error:", ambRes.error.message);
         } else {
           console.warn("ambulance_status: no row found in table");
+          ambulanceStatus = {
+            id: 1,
+            is_available: true,
+            note: "",
+            is_published: currentUserRole === "admin",
+          };
+          renderAmbulance();
+          if (currentUserRole === "admin") renderAdminAmbulance();
         }
       }
 
       if (!bloodRes.error && Array.isArray(bloodRes.data)) {
-        state.blood_donors = bloodRes.data;
+        state.blood_donors = visibleRows(bloodRes.data);
         renderBloodDonors();
         if (currentUserRole === "admin") renderAdminBloodCrud();
       } else if (bloodRes.error) {
@@ -1846,7 +1895,7 @@
       }
 
       if (!pharmRes.error && Array.isArray(pharmRes.data)) {
-        state.pharmacies = pharmRes.data;
+        state.pharmacies = visibleRows(pharmRes.data);
         renderPharmacies();
         if (currentUserRole === "admin") renderAdminPharmaciesCrud();
       } else if (pharmRes.error) {
@@ -1854,7 +1903,7 @@
       }
 
       if (!workersRes.error && Array.isArray(workersRes.data)) {
-        state.workers = workersRes.data;
+        state.workers = visibleRows(workersRes.data);
       } else {
         state.workers = [];
         if (workersRes.error) console.warn("workers load error:", workersRes.error.message);
@@ -1919,7 +1968,6 @@
         }
 
         await applySession(data.session);
-        await loadSupabaseTables();
         document.getElementById("loginModal").classList.add("hidden");
         document.getElementById("loginForm").reset();
         showToast(
@@ -1947,6 +1995,54 @@
     }
   }
 
+  async function invokeAdminPush(category, title, message) {
+    const sb = getSb();
+    if (!sb) return "تعذر الاتصال بـSupabase.";
+
+    try {
+      const { error } = await sb.functions.invoke("send-notification", {
+        body: {
+          title,
+          message,
+          category,
+          target_type: "all",
+          target_url: new URL("./", window.location.href).toString(),
+        },
+      });
+      return error ? error.message || "خطأ غير متوقع" : null;
+    } catch (error) {
+      return error instanceof Error ? error.message : "خطأ غير متوقع";
+    }
+  }
+
+  async function finishAdminActionNotification(checkboxId, category, title, message, savedMessage) {
+    const pushToggle = document.getElementById(checkboxId);
+    if (!pushToggle?.checked) {
+      showToast(savedMessage, "success");
+      return;
+    }
+
+    const error = await invokeAdminPush(category, title, message);
+    pushToggle.checked = false;
+    showToast(
+      error ? `${savedMessage}، لكن تعذر إرسال الإشعار: ${error}` : `${savedMessage} وتم إرسال الإشعار`,
+      error ? "error" : "success"
+    );
+  }
+
+  async function offerDeletePushNotification(category, title, message, deletedMessage) {
+    if (!window.confirm("تم الحذف. هل تريد إرسال إشعار للمشتركين عن هذا التغيير؟")) {
+      showToast(deletedMessage, "success");
+      return;
+    }
+
+    const error = await invokeAdminPush(category, title, message);
+    showToast(
+      error ? `${deletedMessage}، لكن تعذر إرسال الإشعار: ${error}` : `${deletedMessage} وتم إرسال الإشعار`,
+      error ? "error" : "success"
+    );
+  }
+
   // ==================== ADMIN SUPABASE CRUD ====================
   function renderAdminFaresCrud() {
     const wrap = document.getElementById("adminFaresCrudList");
@@ -1963,7 +2059,7 @@
       <div class="admin-crud-item">
         <div class="admin-crud-item-info">
           <strong>${fromVal} ← ${toVal}</strong>
-          <span>السعر: ${f.price}${f.updated_at ? " • " + f.updated_at : ""}</span>
+          <span>السعر: ${f.price}${f.updated_at ? " • " + f.updated_at : ""}${f.is_published === false ? ' • <span class="admin-publication-status">غير منشور</span>' : ""}</span>
         </div>
         <div class="admin-item-actions">
           <button type="button" class="btn-icon-edit edit-fare-btn" data-id="${f.id}" title="تعديل"><i data-lucide="pencil"></i> تعديل</button>
@@ -1982,6 +2078,7 @@
         document.getElementById("adminFareFrom").value = f.from_location || f.origin || f.from_place || "فيشا بنا";
         document.getElementById("adminFareTo").value = f.to_location || f.destination || f.to_place || "";
         document.getElementById("adminFarePrice").value = f.price || "";
+        document.getElementById("adminFarePublished").checked = f.is_published !== false;
         document.getElementById("adminFareFormTitle").textContent = "تعديل تعريفة الأجرة";
         document.getElementById("adminFareSubmitBtn").textContent = "حفظ التعديل";
         document.getElementById("adminFareCancelBtn").classList.remove("hidden");
@@ -1998,7 +2095,12 @@
           showToast("تعذر حذف الأجرة: " + error.message, "error");
           return;
         }
-        showToast("تم حذف خط الأجرة", "success");
+        await offerDeletePushNotification(
+          "services",
+          "تحديث خدمات القرية",
+          "تم حذف تعريفة مواصلات من الموقع.",
+          "تم حذف خط الأجرة"
+        );
         await loadSupabaseTables();
       });
     });
@@ -2017,6 +2119,7 @@
       document.getElementById("adminWorkerProfession").value = workerToEdit.profession || "";
       document.getElementById("adminWorkerPhone").value = workerToEdit.phone || "";
       document.getElementById("adminWorkerNotes").value = workerToEdit.notes || "";
+      document.getElementById("adminWorkerPublished").checked = workerToEdit.is_published !== false;
       document.getElementById("adminWorkerFormTitle").textContent = "تعديل بيانات العامل";
       document.getElementById("adminWorkerSubmitBtn").textContent = "حفظ التعديل";
       document.getElementById("adminWorkerCancelBtn").classList.remove("hidden");
@@ -2051,7 +2154,7 @@
       <div class="admin-crud-item">
         <div class="admin-crud-item-info">
           <strong>${w.name}</strong>
-          <span>${w.profession || ""}${w.phone ? " • " + w.phone : ""}${w.notes ? " • " + w.notes : ""}</span>
+          <span>${w.profession || ""}${w.phone ? " • " + w.phone : ""}${w.notes ? " • " + w.notes : ""}${w.is_published === false ? ' • <span class="admin-publication-status">غير منشور</span>' : ""}</span>
         </div>
         ${
           hasValidId && currentUserRole === "admin"
@@ -2079,6 +2182,7 @@
         document.getElementById("adminWorkerProfession").value = w.profession || "";
         document.getElementById("adminWorkerPhone").value = w.phone || "";
         document.getElementById("adminWorkerNotes").value = w.notes || "";
+        document.getElementById("adminWorkerPublished").checked = w.is_published !== false;
         document.getElementById("adminWorkerFormTitle").textContent = "تعديل بيانات العامل";
         document.getElementById("adminWorkerSubmitBtn").textContent = "حفظ التعديل";
         document.getElementById("adminWorkerCancelBtn").classList.remove("hidden");
@@ -2101,7 +2205,12 @@
           showToast("تعذر حذف العامل: " + error.message, "error");
           return;
         }
-        showToast("تم حذف العامل بنجاح", "success");
+        await offerDeletePushNotification(
+          "services",
+          "تحديث خدمات القرية",
+          "تم حذف بيانات عامل أو مهني من الموقع.",
+          "تم حذف العامل بنجاح"
+        );
         await loadSupabaseTables();
       });
     });
@@ -2115,6 +2224,8 @@
     if (!annInput || !annToggle) return;
     annInput.value = announcementData.text || "";
     annToggle.checked = Boolean(announcementData.is_active);
+    document.getElementById("adminAnnouncementPublished").checked =
+      announcementData.is_published !== false;
   }
 
   function updateAdminAmbulanceLabel(isAvail) {
@@ -2130,6 +2241,8 @@
     if (!toggle || !noteInput) return;
     toggle.checked = Boolean(ambulanceStatus.is_available);
     noteInput.value = ambulanceStatus.note || "";
+    document.getElementById("adminAmbulancePublished").checked =
+      ambulanceStatus.is_published !== false;
     updateAdminAmbulanceLabel(toggle.checked);
   }
 
@@ -2173,7 +2286,7 @@
       <div class="admin-crud-item">
         <div class="admin-crud-item-info">
           <strong>${displayName} <span class="blood-badge" style="font-size:0.72rem;padding:2px 7px;margin-inline-start:6px;">${normType}</span></strong>
-          <span>${metaParts.join(" • ")}</span>
+          <span>${metaParts.join(" • ")}${d.is_published === false ? ' • <span class="admin-publication-status">غير منشور</span>' : ""}</span>
         </div>
         ${
           hasValidId
@@ -2200,6 +2313,7 @@
         document.getElementById("adminBloodAge").value = d.age || "";
         document.getElementById("adminBloodType").value = normalizeBloodType(d.blood_type);
         document.getElementById("adminBloodPhone").value = d.phone || "";
+        document.getElementById("adminBloodPublished").checked = d.is_published !== false;
         document.getElementById("adminBloodFormTitle").textContent = "تعديل بيانات متبرع";
         document.getElementById("adminBloodSubmitBtn").textContent = "حفظ التعديل";
         document.getElementById("adminBloodCancelBtn").classList.remove("hidden");
@@ -2223,7 +2337,12 @@
           return;
         }
         removeMyDonorId(targetId);
-        showToast("تم حذف المتبرع بنجاح", "success");
+        await offerDeletePushNotification(
+          "community",
+          "تحديث دليل المتبرعين بالدم",
+          "تم حذف سجل من دليل المتبرعين بالدم.",
+          "تم حذف المتبرع بنجاح"
+        );
         await loadSupabaseTables();
       });
     });
@@ -2276,7 +2395,7 @@
       <div class="admin-crud-item">
         <div class="admin-crud-item-info">
           <strong>${p.name}${is24h ? ' <span class="badge-pill badge-success" style="font-size:0.68rem;padding:2px 7px;margin-inline-start:6px;">24 ساعة</span>' : ""}</strong>
-          <span>${p.phone || ""}${cleanAddress ? " • " + cleanAddress : ""}</span>
+          <span>${p.phone || ""}${cleanAddress ? " • " + cleanAddress : ""}${p.is_published === false ? ' • <span class="admin-publication-status">غير منشور</span>' : ""}</span>
         </div>
         ${
           !isCsv
@@ -2304,6 +2423,7 @@
         document.getElementById("adminPharmacyAddress").value = p.address || "";
         const is24h = p.is_24h === true || p.is_24h === "true";
         document.getElementById("adminPharmacy24h").checked = is24h;
+        document.getElementById("adminPharmacyPublished").checked = p.is_published !== false;
         document.getElementById("adminPharmacyOpenTime").value = p.open_time ? String(p.open_time).slice(0, 5) : "";
         document.getElementById("adminPharmacyCloseTime").value = p.close_time ? String(p.close_time).slice(0, 5) : "";
         togglePharmacyHoursFields(is24h);
@@ -2328,7 +2448,12 @@
           showToast("تعذر حذف الصيدلية: " + error.message, "error");
           return;
         }
-        showToast("تم حذف الصيدلية بنجاح", "success");
+        await offerDeletePushNotification(
+          "services",
+          "تحديث خدمات القرية",
+          "تم حذف صيدلية من دليل الخدمات.",
+          "تم حذف الصيدلية بنجاح"
+        );
         await loadSupabaseTables();
       });
     });
@@ -2371,17 +2496,29 @@
         profession: document.getElementById("adminWorkerProfession").value.trim(),
         phone: document.getElementById("adminWorkerPhone").value.trim(),
         notes: notesVal || null,
+        is_published: document.getElementById("adminWorkerPublished").checked,
       };
 
-      const { error } = editingWorkerId
-        ? await sb.from("workers").update(payload).eq("id", editingWorkerId)
-        : await sb.from("workers").insert(payload);
+      const isEditing = Boolean(editingWorkerId);
+      const { data: savedRows, error } = editingWorkerId
+        ? await sb.from("workers").update(payload).eq("id", editingWorkerId).select()
+        : await sb.from("workers").insert(payload).select();
 
       if (error) {
         showToast("تعذر حفظ بيانات العامل: " + error.message, "error");
         return;
       }
-      showToast(editingWorkerId ? "تم تحديث بيانات العامل" : "تمت إضافة العامل بنجاح", "success");
+      if (!savedRows?.length) {
+        showToast("لم يتم حفظ بيانات العامل. راجع صلاحيات جدول العاملين.", "error");
+        return;
+      }
+      await finishAdminActionNotification(
+        "adminWorkerPush",
+        "services",
+        "تحديث خدمات القرية",
+        `تم ${isEditing ? "تحديث" : "إضافة"} بيانات ${payload.name} - ${payload.profession}.`,
+        isEditing ? "تم تحديث بيانات العامل" : "تمت إضافة العامل بنجاح"
+      );
       resetWorkerForm();
       await loadSupabaseTables();
     });
@@ -2398,6 +2535,7 @@
         age: ageVal ? Number(ageVal) : null,
         blood_type: normalizeBloodType(document.getElementById("adminBloodType").value),
         phone: document.getElementById("adminBloodPhone").value.trim(),
+        is_published: document.getElementById("adminBloodPublished").checked,
       };
 
       if (editingBloodId && !isRealDbId(editingBloodId)) {
@@ -2405,15 +2543,26 @@
         return;
       }
 
-      const { error } = editingBloodId
-        ? await sb.from("blood_donors").update(payload).eq("id", editingBloodId)
-        : await sb.from("blood_donors").insert(payload);
+      const isEditing = Boolean(editingBloodId);
+      const { data: savedRows, error } = editingBloodId
+        ? await sb.from("blood_donors").update(payload).eq("id", editingBloodId).select()
+        : await sb.from("blood_donors").insert(payload).select();
 
       if (error) {
         showToast("تعذر حفظ بيانات المتبرع: " + error.message, "error");
         return;
       }
-      showToast(editingBloodId ? "تم تحديث بيانات المتبرع" : "تمت إضافة المتبرع بنجاح", "success");
+      if (!savedRows?.length) {
+        showToast("لم يتم حفظ بيانات المتبرع. راجع صلاحيات جدول المتبرعين.", "error");
+        return;
+      }
+      await finishAdminActionNotification(
+        "adminBloodPush",
+        "community",
+        "تحديث دليل المتبرعين بالدم",
+        "تم تحديث دليل المتبرعين بالدم على الموقع.",
+        isEditing ? "تم تحديث بيانات المتبرع" : "تمت إضافة المتبرع بنجاح"
+      );
       resetBloodForm();
       await loadSupabaseTables();
     });
@@ -2437,6 +2586,7 @@
         is_24h: is24h,
         open_time: is24h ? null : document.getElementById("adminPharmacyOpenTime").value || null,
         close_time: is24h ? null : document.getElementById("adminPharmacyCloseTime").value || null,
+        is_published: document.getElementById("adminPharmacyPublished").checked,
       };
 
       if (editingPharmacyId && !isValidUuid(String(editingPharmacyId))) {
@@ -2444,15 +2594,26 @@
         return;
       }
 
-      const { error } = editingPharmacyId
-        ? await sb.from("pharmacies").update(payload).eq("id", editingPharmacyId)
-        : await sb.from("pharmacies").insert(payload);
+      const isEditing = Boolean(editingPharmacyId);
+      const { data: savedRows, error } = editingPharmacyId
+        ? await sb.from("pharmacies").update(payload).eq("id", editingPharmacyId).select()
+        : await sb.from("pharmacies").insert(payload).select();
 
       if (error) {
         showToast("تعذر حفظ بيانات الصيدلية: " + error.message, "error");
         return;
       }
-      showToast(editingPharmacyId ? "تم تحديث بيانات الصيدلية" : "تمت إضافة الصيدلية بنجاح", "success");
+      if (!savedRows?.length) {
+        showToast("لم يتم حفظ بيانات الصيدلية. راجع صلاحيات جدول الصيدليات.", "error");
+        return;
+      }
+      await finishAdminActionNotification(
+        "adminPharmacyPush",
+        "services",
+        "تحديث خدمات القرية",
+        `تم ${isEditing ? "تحديث" : "إضافة"} بيانات صيدلية ${payload.name}.`,
+        isEditing ? "تم تحديث بيانات الصيدلية" : "تمت إضافة الصيدلية بنجاح"
+      );
       resetPharmacyForm();
       await loadSupabaseTables();
     });
@@ -2469,17 +2630,29 @@
         to_location: document.getElementById("adminFareTo").value.trim(),
         price: document.getElementById("adminFarePrice").value.trim(),
         updated_at: todayStr,
+        is_published: document.getElementById("adminFarePublished").checked,
       };
 
-      const { error } = editingFareId
-        ? await sb.from("fares").update(payload).eq("id", editingFareId)
-        : await sb.from("fares").insert(payload);
+      const isEditing = Boolean(editingFareId);
+      const { data: savedRows, error } = editingFareId
+        ? await sb.from("fares").update(payload).eq("id", editingFareId).select()
+        : await sb.from("fares").insert(payload).select();
 
       if (error) {
         showToast("تعذر حفظ الأجرة: " + error.message, "error");
         return;
       }
-      showToast(editingFareId ? "تم تحديث الأجرة" : "تمت إضافة الأجرة", "success");
+      if (!savedRows?.length) {
+        showToast("لم يتم حفظ الأجرة. راجع صلاحيات جدول الأجرة.", "error");
+        return;
+      }
+      await finishAdminActionNotification(
+        "adminFarePush",
+        "services",
+        "تحديث تعريفة المواصلات",
+        `${payload.from_location} إلى ${payload.to_location}: ${payload.price}.`,
+        isEditing ? "تم تحديث الأجرة" : "تمت إضافة الأجرة"
+      );
       resetFareForm();
       await loadSupabaseTables();
     });
@@ -2493,18 +2666,29 @@
       const payload = {
         text: document.getElementById("adminAnnouncementText").value.trim() || "",
         is_active: document.getElementById("adminAnnouncementActive").checked,
+        is_published: document.getElementById("adminAnnouncementPublished").checked,
       };
 
-      const { error } = announcementData.id !== null && announcementData.id !== undefined
-        ? await sb.from("site_announcements").update(payload).eq("id", announcementData.id)
-        : await sb.from("site_announcements").insert(payload);
+      const { data: savedRows, error } = announcementData.id !== null && announcementData.id !== undefined
+        ? await sb.from("site_announcements").update(payload).eq("id", announcementData.id).select()
+        : await sb.from("site_announcements").insert(payload).select();
 
       if (error) {
         showToast("تعذر حفظ الإعلان: " + error.message, "error");
         return;
       }
+      if (!savedRows?.length) {
+        showToast("لم يتم حفظ الإعلان. راجع صلاحيات جدول الإعلانات.", "error");
+        return;
+      }
 
-      showToast("تم حفظ الإعلان بنجاح", "success");
+      await finishAdminActionNotification(
+        "adminAnnouncementPush",
+        "announcements",
+        "إعلان جديد في فيشا بنا",
+        payload.text || "تم تحديث إعلان الموقع.",
+        "تم حفظ الإعلان بنجاح"
+      );
       await loadSupabaseTables();
     });
 
@@ -2524,6 +2708,7 @@
       const payload = {
         is_available: document.getElementById("adminAmbulanceAvailable").checked,
         note: document.getElementById("adminAmbulanceNote").value.trim() || null,
+        is_published: document.getElementById("adminAmbulancePublished").checked,
       };
 
       const targetId = ambulanceStatus.id ?? 1;
@@ -2539,18 +2724,29 @@
       }
 
       if (!updatedRows || updatedRows.length === 0) {
-        const { error: upsertErr } = await sb
+        const { data: upsertRows, error: upsertErr } = await sb
           .from("ambulance_status")
-          .upsert({ id: targetId, ...payload });
+          .upsert({ id: targetId, ...payload })
+          .select();
         if (upsertErr) {
           showToast("تعذر حفظ حالة الإسعاف: " + upsertErr.message, "error");
+          return;
+        }
+        if (!upsertRows?.length) {
+          showToast("لم يتم حفظ حالة الإسعاف. راجع صلاحيات جدول الإسعاف.", "error");
           return;
         }
       }
 
       ambulanceStatus = { id: targetId, ...payload };
       renderAmbulance();
-      showToast("تم تحديث حالة الإسعاف بنجاح", "success");
+      await finishAdminActionNotification(
+        "adminAmbulancePush",
+        "emergency",
+        "تحديث حالة الإسعاف",
+        payload.is_available ? "الإسعاف متاحة الآن." : "الإسعاف غير متاحة حاليًا.",
+        "تم تحديث حالة الإسعاف بنجاح"
+      );
       await loadSupabaseTables();
     });
   }
@@ -2767,7 +2963,6 @@
     initNotificationAdmin();
     initAdminCrud();
     initAuth();
-    loadSupabaseTables();
     subscribeAnnouncementRealtime();
     trackAndLoadSiteViews();
 
