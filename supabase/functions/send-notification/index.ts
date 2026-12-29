@@ -6,7 +6,7 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const categories = ["village_news", "announcements", "services", "emergency", "community"];
+const categories = ["village_news", "announcements", "services", "emergency", "community", "prayers"];
 const siteBaseUrl = "https://karim123855.github.io/etihad_fisha/";
 
 Deno.serve(async (req) => {

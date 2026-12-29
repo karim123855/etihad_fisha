@@ -454,23 +454,17 @@
         nextPrayer = p;
       }
 
-      // Trigger local notification exactly when prayer time enters (Cairo time)
+      // Check once during the prayer minute, using local notifications only as a push fallback.
       if (
-        pSec === nowSec &&
+        Math.floor(pSec / 60) === Math.floor(nowSec / 60) &&
         state.app_settings.prayer_notif_enabled[p.key] &&
         lastNotifiedPrayerKey !== `${p.key}-${cairoDateKey}`
       ) {
         lastNotifiedPrayerKey = `${p.key}-${cairoDateKey}`;
-        triggerLocalNotification(`حان الآن موعد صلاة ${p.name}`, "تقبل الله طاعتكم — قرية فيشا بنا");
-
-        if (state.app_settings.post_prayer_adhkar_notif && p.key !== "sunrise") {
-          setTimeout(() => {
-            triggerLocalNotification(
-              "تذكير بأذكار ما بعد الصلاة",
-              "اضغط لفتح شاشة الأذكار والتسبيح"
-            );
-          }, 15 * 60 * 1000);
-        }
+        void triggerPrayerNotificationFallback(
+          p.name,
+          state.app_settings.post_prayer_adhkar_notif && p.key !== "sunrise"
+        );
       }
     }
 
@@ -587,6 +581,7 @@
       input.addEventListener("change", () => {
         state.app_settings.prayer_notif_enabled[input.dataset.key] = input.checked;
         saveState();
+        void savePrayerPushPreferences(true);
         showToast("تم تحديث إعدادات التنبيه", "success");
       });
     });
@@ -618,7 +613,45 @@
     }
   }
 
+  async function triggerPrayerNotificationFallback(prayerName, sendAdhkarReminder) {
+    const api = window.FishaNotifications;
+    if (api?.getState) {
+      try {
+        const pushState = await api.getState();
+        if (pushState.state === "SUBSCRIBED") return;
+      } catch (error) {
+        console.warn("Could not check OneSignal subscription before local prayer reminder:", error);
+      }
+    }
+
+    triggerLocalNotification(`حان الآن موعد صلاة ${prayerName}`, "تقبل الله طاعتكم — قرية فيشا بنا");
+    if (sendAdhkarReminder) {
+      setTimeout(() => {
+        triggerLocalNotification(
+          "تذكير بأذكار ما بعد الصلاة",
+          "اضغط لفتح شاشة الأذكار والتسبيح"
+        );
+      }, 15 * 60 * 1000);
+    }
+  }
+
+  async function savePrayerPushPreferences(showError = false) {
+    const api = window.FishaNotifications;
+    if (!api?.setPrayerPreferences) return;
+    try {
+      await api.setPrayerPreferences({
+        ...state.app_settings.prayer_notif_enabled,
+        adhkar: Boolean(state.app_settings.post_prayer_adhkar_notif),
+      });
+    } catch (error) {
+      console.error("Could not sync prayer preferences with OneSignal:", error);
+      if (showError) showToast("تعذر مزامنة اختيارات الصلاة مع الإشعارات", "error");
+    }
+  }
+
   function initPrayerControls() {
+    void savePrayerPushPreferences();
+
     document.getElementById("offsetMinus").addEventListener("click", () => {
       state.app_settings.prayer_offset_minutes -= 1;
       saveState();
@@ -636,6 +669,7 @@
     document.getElementById("postPrayerNotifToggle").addEventListener("change", (e) => {
       state.app_settings.post_prayer_adhkar_notif = e.target.checked;
       saveState();
+      void savePrayerPushPreferences(true);
     });
 
     document.getElementById("enableNotifBtn").addEventListener("click", async () => {
@@ -2800,6 +2834,7 @@
         services: "الخدمات والتحديثات",
         emergency: "الطوارئ والتنبيهات العاجلة",
         community: "أنشطة المجتمع",
+        prayers: "مواقيت الصلاة والأذكار",
       };
       document.getElementById("notificationSettingsList").innerHTML = (settingsRes.data || []).map((setting) => `
         <div class="setting-row notification-setting-row" data-category="${setting.category}">
@@ -2917,6 +2952,11 @@
   // ==================== BOOTSTRAP ====================
   function init() {
     initNavigation();
+    const notificationTarget = new URLSearchParams(location.search);
+    if (notificationTarget.get("tab") === "prayers") {
+      switchTab("prayers");
+      if (notificationTarget.get("subtab") === "adhkar") switchSubTab("prayers", "adhkar");
+    }
     renderBranding();
     renderEventBanner();
     renderPrayerTimesList();
