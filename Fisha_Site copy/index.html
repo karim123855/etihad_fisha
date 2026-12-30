@@ -27,7 +27,7 @@
   <!-- Lucide Icons (deferred so it doesn't block HTML parsing) -->
   <script src="https://unpkg.com/lucide@latest" defer></script>
 
-  <link rel="stylesheet" href="./css/styles.css" />
+  <link rel="stylesheet" href="./css/styles.css?v=site-release-v17" />
 </head>
 
 <body>
@@ -51,23 +51,60 @@
       </div>
 
       <div class="header-actions">
-        <button class="header-admin-btn hidden" id="headerAdminBtn" type="button">
-          <i data-lucide="shield-check"></i>
-          <span>لوحة الإدارة</span>
-        </button>
-        <button class="icon-btn" id="authBtn" aria-label="تسجيل الدخول" title="تسجيل الدخول">
-          <i data-lucide="user"></i>
-        </button>
-        <button class="icon-btn logout-btn hidden" id="headerLogoutBtn" type="button" aria-label="تسجيل الخروج"
-          title="تسجيل الخروج">
-          <i data-lucide="log-out"></i>
-        </button>
-        <button class="icon-btn" id="notifBellBtn" aria-label="الإشعارات" title="الإشعارات والتنبيهات">
-          <i data-lucide="bell"></i>
-          <span class="notif-dot" id="notifDot"></span>
+        <button class="icon-btn" id="sidebarOpenBtn" type="button" aria-label="القائمة والإعدادات"
+          title="القائمة والإعدادات">
+          <i data-lucide="menu"></i>
         </button>
       </div>
     </header>
+
+    <!-- Slide-over Frosted Glass Sidebar -->
+    <div class="sidebar-overlay hidden" id="sidebarOverlay" aria-hidden="true"></div>
+    <aside class="app-sidebar glass-surface" id="appSidebar" aria-label="القائمة الجانبية" aria-hidden="true">
+      <div class="sidebar-head">
+        <h3><i data-lucide="sliders-horizontal"></i> القائمة والإعدادات</h3>
+        <button type="button" class="close-modal" id="sidebarCloseBtn" aria-label="إغلاق القائمة">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+
+      <div class="sidebar-nav-list">
+        <button class="sidebar-item" id="authBtn" type="button">
+          <span class="sidebar-item-icon"><i data-lucide="user"></i></span>
+          <span class="sidebar-item-text">
+            <strong id="sidebarAuthLabel">تسجيل الدخول / الحساب</strong>
+            <small id="sidebarAuthSub">إدارة حسابك</small>
+          </span>
+        </button>
+
+        <button class="sidebar-item" id="notifBellBtn" type="button">
+          <span class="sidebar-item-icon">
+            <i data-lucide="bell"></i>
+            <span class="notif-dot" id="notifDot"></span>
+          </span>
+          <span class="sidebar-item-text">
+            <strong>الإشعارات والتنبيهات</strong>
+            <small>تفعيل ومتابعة إشعارات القرية</small>
+          </span>
+        </button>
+
+        <button class="sidebar-item admin-item hidden" id="headerAdminBtn" type="button">
+          <span class="sidebar-item-icon"><i data-lucide="shield-check"></i></span>
+          <span class="sidebar-item-text">
+            <strong>لوحة الإدارة</strong>
+            <small>إدارة أقسام الموقع</small>
+          </span>
+        </button>
+
+        <button class="sidebar-item danger-item hidden" id="headerLogoutBtn" type="button">
+          <span class="sidebar-item-icon"><i data-lucide="log-out"></i></span>
+          <span class="sidebar-item-text">
+            <strong>تسجيل الخروج</strong>
+            <small>إنهاء الجلسة الحالية</small>
+          </span>
+        </button>
+      </div>
+    </aside>
 
     <!-- Main Scrollable Content -->
     <main class="main-content" id="mainContent">
@@ -148,6 +185,7 @@
             <span>فصائل الدم</span>
             <small>دليل المتبرعين</small>
           </button>
+
         </div>
 
         <!-- Official Emergency Footer Notice -->
@@ -373,6 +411,7 @@
             </div>
           </div>
         </div>
+
       </section>
 
       <!-- ==================== TAB 4: VILLAGE SERVICES ==================== -->
@@ -508,15 +547,21 @@
           <div class="account-card-info">
             <i data-lucide="user-circle"></i>
             <div>
-              <strong id="accountStatusTitle">دخول المشرفين</strong>
-              <p class="helper-text" id="accountStatusSub">تسجيل الدخول مخصص للمشرفين فقط — لا تحتاج للتسجيل إذا كنت
-                مستخدمًا عاديًا</p>
+              <strong id="accountStatusTitle">تسجيل الدخول / إنشاء حساب</strong>
+              <p class="helper-text" id="accountStatusSub">سجّل بالبريد الإلكتروني وكلمة السر لحفظ بياناتك ومتابعة
+                خدماتك</p>
             </div>
           </div>
           <div class="account-card-actions">
             <span class="role-badge hidden" id="accountRoleBadge">user</span>
-            <button class="btn-soft-sky" id="accountLoginBtn">دخول</button>
+            <button class="btn-soft-sky" id="accountLoginBtn">دخول / حساب جديد</button>
             <button class="btn-outline-sm hidden" id="accountLogoutBtn">خروج</button>
+          </div>
+          <div class="biometric-placeholder-row">
+            <button type="button" class="biometric-soon-btn" id="biometricAuthBtn" disabled aria-disabled="true">
+              <i data-lucide="fingerprint"></i>
+              <span>الدخول بالبصمة (قريباً)</span>
+            </button>
           </div>
         </div>
 
@@ -557,6 +602,7 @@
 
         <div class="segmented-control admin-tabs scrollable-seg" id="adminTabs">
           <button type="button" class="seg-btn active" data-admintab="fares">الأجرة</button>
+          <button type="button" class="seg-btn" data-admintab="doctors">الأطباء</button>
           <button type="button" class="seg-btn" data-admintab="announcements">الإعلانات</button>
           <button type="button" class="seg-btn" data-admintab="ambulance">الإسعاف</button>
           <button type="button" class="seg-btn" data-admintab="blood">فصائل الدم</button>
@@ -569,10 +615,14 @@
         <div id="adminTab-fares" class="admin-tab-pane active">
           <form id="adminFareForm" class="glass-card admin-crud-form">
             <h4 id="adminFareFormTitle">إضافة خط / أجرة جديدة</h4>
+          <button type="button" class="seg-btn" data-admintab="notifications">إدارة الإشعارات</button>
             <div class="admin-crud-grid">
               <input type="text" id="adminFareFrom" placeholder="من (مثلاً: فيشا بنا)" required />
               <input type="text" id="adminFareTo" placeholder="إلى (مثلاً: المنصورة)" required />
               <input type="text" id="adminFarePrice" placeholder="السعر (مثلاً: 15 جنيه)" required />
+            </div>
+            <div class="admin-action-notification">
+              <label><input type="checkbox" id="adminFarePush" /> إرسال إشعار للمشتركين</label>
             </div>
             <div class="admin-form-btns">
               <button type="submit" class="btn-primary" id="adminFareSubmitBtn">إضافة أجرة</button>
@@ -594,13 +644,17 @@
 
             <div class="setting-row">
               <div>
-                <strong>تفعيل الإعلان في الرئيسية</strong>
-                <p class="helper-text">إظهار أو إخفاء الإعلان لجميع المستخدمين</p>
+                <strong>عرض شريط الإعلان في الرئيسية</strong>
+                <p class="helper-text">إظهار أو إخفاء الشريط في الصفحة الرئيسية</p>
               </div>
               <label class="switch">
-                <input type="checkbox" id="adminAnnouncementActive" />
+                <input type="checkbox" id="adminAnnouncementActive" checked />
                 <span class="slider"></span>
               </label>
+            </div>
+
+            <div class="admin-action-notification">
+              <label><input type="checkbox" id="adminAnnouncementPush" /> إرسال إشعار للمشتركين</label>
             </div>
 
             <button type="submit" class="btn-primary full-width mt-12" id="adminAnnouncementSaveBtn">
@@ -628,6 +682,10 @@
             <div class="form-group mt-12">
               <label for="adminAmbulanceNote">ملاحظة (اختياري)</label>
               <input type="text" id="adminAmbulanceNote" placeholder="مثلاً: في مشوار بالمنصورة أو رقم تليفون بديل" />
+            </div>
+
+            <div class="admin-action-notification">
+              <label><input type="checkbox" id="adminAmbulancePush" /> إرسال إشعار للمشتركين</label>
             </div>
 
             <button type="submit" class="btn-primary full-width mt-12" id="adminAmbulanceSaveBtn">
@@ -658,6 +716,9 @@
                 <option value="O-">O-</option>
               </select>
               <input type="tel" id="adminBloodPhone" placeholder="رقم التليفون" required />
+            </div>
+            <div class="admin-action-notification">
+              <label><input type="checkbox" id="adminBloodPush" /> إرسال إشعار للمشتركين</label>
             </div>
             <div class="admin-form-btns">
               <button type="submit" class="btn-primary" id="adminBloodSubmitBtn">إضافة متبرع</button>
@@ -696,6 +757,9 @@
                 <span class="slider"></span>
               </label>
             </div>
+            <div class="admin-action-notification">
+              <label><input type="checkbox" id="adminPharmacyPush" /> إرسال إشعار للمشتركين</label>
+            </div>
             <div class="admin-form-btns mt-12">
               <button type="submit" class="btn-primary" id="adminPharmacySubmitBtn">إضافة صيدلية</button>
               <button type="button" class="btn-outline-sm hidden" id="adminPharmacyCancelBtn">إلغاء التعديل</button>
@@ -713,6 +777,9 @@
               <input type="text" id="adminWorkerProfession" placeholder="المهنة / التخصص (مثلاً: سباك)" required />
               <input type="tel" id="adminWorkerPhone" placeholder="رقم التليفون" required />
               <input type="text" id="adminWorkerNotes" placeholder="ملاحظات (اختياري)" />
+            </div>
+            <div class="admin-action-notification">
+              <label><input type="checkbox" id="adminWorkerPush" /> إرسال إشعار للمشتركين</label>
             </div>
             <div class="admin-form-btns">
               <button type="submit" class="btn-primary" id="adminWorkerSubmitBtn">إضافة عامل</button>
@@ -734,6 +801,7 @@
                 <option value="services">الخدمات والتحديثات</option>
                 <option value="emergency">الطوارئ والتنبيهات العاجلة</option>
                 <option value="community">أنشطة المجتمع</option>
+                <option value="prayers">مواقيت الصلاة والأذكار</option>
               </select>
               <select id="adminPushAudience">
                 <option value="all">جميع المشتركين المؤهلين</option>
@@ -742,6 +810,7 @@
                 <option value="services">مشتركو الخدمات</option>
                 <option value="emergency">مشتركو الطوارئ</option>
                 <option value="community">مشتركو أنشطة المجتمع</option>
+                <option value="prayers">مشتركو الصلاة والأذكار</option>
               </select>
               <input type="text" id="adminPushUrl" placeholder="رابط الوجهة (اختياري)" />
             </div>
@@ -764,12 +833,112 @@
             <div id="notificationCampaignHistory" class="admin-crud-list"></div>
           </div>
         </div>
+
+        <!-- Admin Tab: Doctors -->
+        <div id="adminTab-doctors" class="admin-tab-pane hidden">
+          <form id="adminDoctorForm" class="glass-card admin-crud-form">
+            <h4 id="adminDoctorFormTitle">إضافة طبيب جديد</h4>
+            <div class="admin-crud-grid">
+              <input type="text" id="adminDoctorName" placeholder="اسم الطبيب" required />
+              <select id="adminDoctorSpecialty" required>
+                <option value="">اختر التخصص</option>
+                <option value="باطنة">باطنة</option>
+                <option value="عظام">عظام</option>
+                <option value="أسنان">أسنان</option>
+                <option value="جلدية">جلدية</option>
+                <option value="مخ وأعصاب">مخ وأعصاب</option>
+              </select>
+              <select id="adminDoctorRecurrence">
+                <option value="weekly">أسبوعي (كل أسبوع)</option>
+                <option value="biweekly">أسبوع وأسبوع (biweekly)</option>
+                <option value="either_sat_sun">السبت أو الأحد فقط في نفس الأسبوع</option>
+              </select>
+              <input type="text" id="adminDoctorSlots" placeholder="المواعيد (مثال: 16:00, 16:30, 17:00)" />
+              <input type="text" id="adminDoctorNote" placeholder="ملاحظة المواعيد (schedule_note)" />
+            </div>
+
+            <div class="form-group mt-12">
+              <label>أيام العمل</label>
+              <div class="working-days-grid" id="adminDoctorDays">
+                <label class="day-check-pill"><input type="checkbox" value="6" /> السبت</label>
+                <label class="day-check-pill"><input type="checkbox" value="0" /> الأحد</label>
+                <label class="day-check-pill"><input type="checkbox" value="1" /> الإثنين</label>
+                <label class="day-check-pill"><input type="checkbox" value="2" /> الثلاثاء</label>
+                <label class="day-check-pill"><input type="checkbox" value="3" /> الأربعاء</label>
+                <label class="day-check-pill"><input type="checkbox" value="4" /> الخميس</label>
+                <label class="day-check-pill"><input type="checkbox" value="5" /> الجمعة</label>
+              </div>
+            </div>
+
+            <div class="setting-row mt-12">
+              <div>
+                <strong>الطبيب متاح للحجز</strong>
+                <p class="helper-text">تفعيل أو إيقاف ظهور الطبيب للمرضى</p>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="adminDoctorActive" checked />
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <div class="admin-form-btns mt-12">
+              <button type="submit" class="btn-primary" id="adminDoctorSubmitBtn">إضافة طبيب</button>
+              <button type="button" class="btn-outline-sm hidden" id="adminDoctorCancelBtn">إلغاء التعديل</button>
+            </div>
+          </form>
+          <div id="adminDoctorsCrudList" class="admin-crud-list"></div>
+        </div>
       </section>
 
       <footer class="site-footer" aria-label="حقوق التطوير">
         <span>Powered by <strong>386</strong></span>
       </footer>
     </main>
+
+        <!-- Admin Tab: Push Notifications -->
+        <div id="adminTab-notifications" class="admin-tab-pane hidden">
+          <div class="glass-card admin-crud-form">
+            <h4>إرسال إشعار يدوي</h4>
+            <div class="admin-crud-grid">
+              <input type="text" id="adminPushTitle" maxlength="100" placeholder="عنوان الإشعار" required />
+              <select id="adminPushCategory">
+                <option value="announcements">الإعلانات العامة</option>
+                <option value="village_news">أخبار القرية</option>
+                <option value="services">الخدمات والتحديثات</option>
+                <option value="emergency">الطوارئ والتنبيهات العاجلة</option>
+                <option value="community">أنشطة المجتمع</option>
+                <option value="prayers">مواقيت الصلاة والأذكار</option>
+              </select>
+              <select id="adminPushAudience">
+                <option value="all">جميع المشتركين المؤهلين</option>
+                <option value="announcements">مشتركو الإعلانات</option>
+                <option value="village_news">مشتركو أخبار القرية</option>
+                <option value="services">مشتركو الخدمات</option>
+                <option value="emergency">مشتركو الطوارئ</option>
+                <option value="community">مشتركو أنشطة المجتمع</option>
+                <option value="prayers">مشتركو الصلاة والأذكار</option>
+              </select>
+              <input type="text" id="adminPushUrl" placeholder="رابط الوجهة (اختياري)" />
+            </div>
+            <div class="form-group mt-12">
+              <label for="adminPushMessage">نص الإشعار</label>
+              <textarea id="adminPushMessage" rows="3" maxlength="1000" required></textarea>
+            </div>
+            <button type="button" class="btn-primary full-width mt-12" id="adminPushSendBtn">
+              إرسال الإشعار
+            </button>
+          </div>
+
+          <div class="glass-card admin-crud-form">
+            <h4>إعدادات الفئات والإشعارات التلقائية</h4>
+            <div id="notificationSettingsList"></div>
+          </div>
+
+          <div class="glass-card admin-crud-form">
+            <h4>أحدث حملات الإشعارات</h4>
+            <div id="notificationCampaignHistory" class="admin-crud-list"></div>
+          </div>
+        </div>
 
     <!-- Floating Glass Bottom Navigation -->
     <nav class="bottom-nav glass-surface" aria-label="التنقل الرئيسي">
@@ -811,30 +980,35 @@
         </button>
         <p id="pushStateMessage" class="push-state-message" role="status"></p>
         <div id="pushPreferences" class="push-preferences"></div>
-        <button type="button" class="btn-outline-sm full-width hidden" id="unsubscribePushBtn">تعطيل الإشعارات على هذا الجهاز</button>
+        <button type="button" class="btn-outline-sm full-width hidden" id="unsubscribePushBtn">تعطيل الإشعارات على هذا
+          الجهاز</button>
       </div>
     </div>
   </div>
 
-  <!-- Login Modal -->
-  <div class="modal-overlay hidden" id="loginModal" role="dialog" aria-modal="true">
+  <!-- Unified Auth Modal (Phone + Password) -->
+  <div class="modal-overlay hidden" id="loginModal" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
     <div class="modal-card glass-card">
       <div class="modal-header">
-        <h3><i data-lucide="log-in"></i> تسجيل دخول المشرفين</h3>
-        <button class="close-modal" data-close="loginModal"><i data-lucide="x"></i></button>
+        <h3 id="authModalTitle"><i data-lucide="user-check"></i> حسابك في فيشا بنا</h3>
+        <button class="close-modal" data-close="loginModal" aria-label="إغلاق"><i data-lucide="x"></i></button>
       </div>
-      <div class="login-admin-notice" role="note">
-        <i data-lucide="info"></i>
-        <span>تسجيل الدخول مخصص للمشرفين (الأدمن) فقط. إذا لم تكن مشرفًا فلا تحتاج لتسجيل الدخول، يمكنك تصفح جميع
-          الخدمات مباشرة.</span>
+
+      <div class="segmented-control auth-tabs" id="authTabs" role="tablist">
+        <button type="button" class="seg-btn active" data-authtab="login" role="tab" aria-selected="true">تسجيل
+          دخول</button>
+        <button type="button" class="seg-btn" data-authtab="signup" role="tab" aria-selected="false">إنشاء حساب
+          جديد</button>
       </div>
-      <form id="loginForm" class="stack-form">
+
+      <!-- Login Form -->
+      <form id="loginForm" class="stack-form auth-pane active">
         <div class="form-group">
           <label for="loginEmail">البريد الإلكتروني</label>
-          <input type="email" id="loginEmail" placeholder="example@domain.com" required autocomplete="email" />
+          <input type="email" id="loginEmail" placeholder="example@gmail.com" required autocomplete="email" dir="ltr" />
         </div>
         <div class="form-group">
-          <label for="loginPassword">كلمة المرور</label>
+          <label for="loginPassword">كلمة السر</label>
           <input type="password" id="loginPassword" placeholder="••••••••" required autocomplete="current-password" />
         </div>
         <p class="form-error hidden" id="loginError"></p>
@@ -842,6 +1016,35 @@
           <i data-lucide="log-in"></i> دخول
         </button>
       </form>
+
+      <!-- Signup Form -->
+      <form id="signupForm" class="stack-form auth-pane hidden">
+        <div class="form-group">
+          <label for="signupName">الاسم الكامل</label>
+          <input type="text" id="signupName" placeholder="اكتب اسمك الكامل" required autocomplete="name" />
+        </div>
+        <div class="form-group">
+          <label for="signupEmail">البريد الإلكتروني</label>
+          <input type="email" id="signupEmail" placeholder="example@gmail.com" required autocomplete="email"
+            dir="ltr" />
+        </div>
+        <div class="form-group">
+          <label for="signupPassword">كلمة السر</label>
+          <input type="password" id="signupPassword" placeholder="6 أحرف على الأقل" minlength="6" required
+            autocomplete="new-password" />
+        </div>
+        <p class="form-error hidden" id="signupError"></p>
+        <button type="submit" class="btn-primary full-width" id="signupSubmitBtn">
+          <i data-lucide="user-plus"></i> إنشاء حساب
+        </button>
+      </form>
+
+      <div class="biometric-placeholder-row auth-modal-bio">
+        <button type="button" class="biometric-soon-btn" disabled aria-disabled="true">
+          <i data-lucide="fingerprint"></i>
+          <span>الدخول بالبصمة (قريباً)</span>
+        </button>
+      </div>
     </div>
   </div>
 
@@ -851,8 +1054,8 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
   <script src="./js/supabaseClient.js" defer></script>
   <script src="./js/data.js" defer></script>
-  <script src="./js/onesignal.js" defer></script>
-  <script src="./js/app.js" defer></script>
+  <script src="./js/onesignal.js?v=prayer-notifications-v1" defer></script>
+  <script src="./js/app.js?v=site-release-v17" defer></script>
   <script src="./js/pwa.js" defer></script>
 </body>
 

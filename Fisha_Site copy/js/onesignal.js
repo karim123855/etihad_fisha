@@ -8,8 +8,20 @@
     ["services", "الخدمات والتحديثات"],
     ["emergency", "الطوارئ والتنبيهات العاجلة"],
     ["community", "أنشطة المجتمع"],
+    ["prayers", "مواقيت الصلاة والأذكار"],
   ];
   const storageKey = "fisha_notification_preferences";
+  const prayerStorageKey = "fisha_prayer_notification_preferences";
+  const PRAYER_KEYS = ["fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha"];
+  const defaultPrayerPreferences = {
+    fajr: true,
+    sunrise: false,
+    dhuhr: true,
+    asr: true,
+    maghrib: true,
+    isha: true,
+    adhkar: true,
+  };
   let initPromise = null;
   let initialized = false;
 
@@ -23,6 +35,35 @@
 
   function savePreferences(preferences) {
     localStorage.setItem(storageKey, JSON.stringify(preferences));
+  }
+
+  function getPrayerPreferences() {
+    try {
+      return {
+        ...defaultPrayerPreferences,
+        ...(JSON.parse(localStorage.getItem(prayerStorageKey)) || {}),
+      };
+    } catch {
+      return { ...defaultPrayerPreferences };
+    }
+  }
+
+  function getPrayerTags(preferences = getPrayerPreferences()) {
+    const tags = {};
+    PRAYER_KEYS.forEach((key) => {
+      tags[`prayer_${key}`] = preferences[key] === true ? "true" : "false";
+    });
+    tags.prayer_adhkar = preferences.adhkar === true ? "true" : "false";
+    return tags;
+  }
+
+  async function syncPreferencesToOneSignal(OneSignal) {
+    const preferences = getPreferences();
+    const tags = getPrayerTags();
+    CATEGORIES.forEach(([key]) => {
+      tags[key] = preferences[key] === false ? "false" : "true";
+    });
+    await OneSignal.User.addTags(tags);
   }
 
   async function init() {
@@ -84,7 +125,10 @@
     const permission = Notification.permission;
     const optedIn = await OneSignal.User.PushSubscription.optedIn;
     if (permission === "denied") return { state: "DENIED", permission };
-    if (optedIn) return { state: "SUBSCRIBED", permission };
+    if (optedIn) {
+      await syncPreferencesToOneSignal(OneSignal);
+      return { state: "SUBSCRIBED", permission };
+    }
     return { state: permission === "granted" ? "NOT_OPTED_IN" : "NOT_REQUESTED", permission };
   }
 
@@ -103,12 +147,7 @@
     if (Notification.permission === "denied") return { ok: false, state: "DENIED" };
     const OneSignal = await waitForApi();
     await OneSignal.User.PushSubscription.optIn();
-    const preferences = getPreferences();
-    const tags = {};
-    CATEGORIES.forEach(([key]) => {
-      tags[key] = preferences[key] === false ? "false" : "true";
-    });
-    await OneSignal.User.addTags(tags);
+    await syncPreferencesToOneSignal(OneSignal);
     return { ok: true, state: "SUBSCRIBED" };
   }
 
@@ -122,6 +161,27 @@
     await OneSignal.User.addTag(key, enabled ? "true" : "false");
   }
 
+  async function setPrayerPreferences(preferences) {
+    const current = getPrayerPreferences();
+    PRAYER_KEYS.forEach((key) => {
+      if (typeof preferences[key] === "boolean") current[key] = preferences[key];
+    });
+    if (typeof preferences.adhkar === "boolean") current.adhkar = preferences.adhkar;
+    localStorage.setItem(prayerStorageKey, JSON.stringify(current));
+    if (!initialized && "Notification" in window && Notification.permission === "granted") {
+      const initResult = await init();
+      if (!initResult.ok) return;
+    }
+    if (!initialized) return;
+    const OneSignal = await waitForApi();
+    if (await OneSignal.User.PushSubscription.optedIn) {
+      await OneSignal.User.addTags({
+        ...getPrayerTags(current),
+        prayers: getPreferences().prayers === false ? "false" : "true",
+      });
+    }
+  }
+
   async function unsubscribe() {
     if (!initialized) return;
     const OneSignal = await waitForApi();
@@ -132,6 +192,7 @@
     CATEGORIES,
     getPreferences,
     savePreferences,
+    setPrayerPreferences,
     getState,
     activate,
     setCategory,
