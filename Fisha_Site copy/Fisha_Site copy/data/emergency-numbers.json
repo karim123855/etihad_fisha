@@ -1,0 +1,30 @@
+[
+  {
+    "id": "ambulance",
+    "name": "الإسعاف",
+    "number": "123",
+    "icon": "ambulance",
+    "accent": "sky"
+  },
+  {
+    "id": "police",
+    "name": "شرطة النجدة",
+    "number": "122",
+    "icon": "shield-alert",
+    "accent": "blue"
+  },
+  {
+    "id": "fire",
+    "name": "المطافئ (الحماية المدنية)",
+    "number": "180",
+    "icon": "flame",
+    "accent": "teal"
+  },
+  {
+    "id": "traffic",
+    "name": "مرور مصر (الاستغاثة والطرق)",
+    "number": "01221110000",
+    "icon": "car",
+    "accent": "cyan"
+  }
+]

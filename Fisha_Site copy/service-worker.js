@@ -1,16 +1,18 @@
-const CACHE_NAME = "fisha-bana-shell-v4";
+const CACHE_NAME = "fisha-bana-shell-v17";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
-  "./css/styles.css",
+  "./css/styles.css?v=site-release-v17",
   "./js/supabaseClient.js",
   "./js/data.js",
-  "./js/app.js",
+  "./js/app.js?v=site-release-v17",
   "./js/pwa.js",
-  "./js/onesignal.js",
+  "./js/onesignal.js?v=prayer-notifications-v1",
   "./data/emergency-numbers.json",
   "./assets/logo.png",
+  "./assets/payments/vodafone-cash.png",
+  "./assets/payments/instapay.png",
 ];
 
 self.addEventListener("install", (event) => {
