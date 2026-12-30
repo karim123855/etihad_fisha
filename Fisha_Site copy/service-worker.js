@@ -1,12 +1,12 @@
-const CACHE_NAME = "fisha-bana-shell-v17";
+const CACHE_NAME = "fisha-bana-shell-v18";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
-  "./css/styles.css?v=site-release-v17",
+  "./css/styles.css?v=site-release-v18",
   "./js/supabaseClient.js",
   "./js/data.js",
-  "./js/app.js?v=site-release-v17",
+  "./js/app.js?v=site-release-v18",
   "./js/pwa.js",
   "./js/onesignal.js?v=prayer-notifications-v1",
   "./data/emergency-numbers.json",
