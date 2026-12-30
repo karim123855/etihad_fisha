@@ -8,6 +8,7 @@ const corsHeaders = {
 
 const categories = ["village_news", "announcements", "services", "emergency", "community", "prayers"];
 const siteBaseUrl = "https://karim123855.github.io/etihad_fisha/";
+const notificationIconUrl = new URL("assets/icons/icon-192.png", siteBaseUrl).href;
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
@@ -121,6 +122,8 @@ Deno.serve(async (req) => {
           app_id: oneSignalAppId,
           headings: { ar: title, en: title },
           contents: { ar: message, en: message },
+          chrome_web_icon: notificationIconUrl,
+          firefox_icon: notificationIconUrl,
           target_channel: "push",
           filters: [
             { field: "tag", key: effectiveAudience, relation: "=", value: "true" },
