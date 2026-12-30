@@ -27,7 +27,7 @@
   <!-- Lucide Icons (deferred so it doesn't block HTML parsing) -->
   <script src="https://unpkg.com/lucide@latest" defer></script>
 
-  <link rel="stylesheet" href="./css/styles.css?v=site-release-v17" />
+  <link rel="stylesheet" href="./css/styles.css?v=site-release-v18" />
 </head>
 
 <body>
@@ -602,7 +602,6 @@
 
         <div class="segmented-control admin-tabs scrollable-seg" id="adminTabs">
           <button type="button" class="seg-btn active" data-admintab="fares">الأجرة</button>
-          <button type="button" class="seg-btn" data-admintab="doctors">الأطباء</button>
           <button type="button" class="seg-btn" data-admintab="announcements">الإعلانات</button>
           <button type="button" class="seg-btn" data-admintab="ambulance">الإسعاف</button>
           <button type="button" class="seg-btn" data-admintab="blood">فصائل الدم</button>
@@ -834,60 +833,6 @@
           </div>
         </div>
 
-        <!-- Admin Tab: Doctors -->
-        <div id="adminTab-doctors" class="admin-tab-pane hidden">
-          <form id="adminDoctorForm" class="glass-card admin-crud-form">
-            <h4 id="adminDoctorFormTitle">إضافة طبيب جديد</h4>
-            <div class="admin-crud-grid">
-              <input type="text" id="adminDoctorName" placeholder="اسم الطبيب" required />
-              <select id="adminDoctorSpecialty" required>
-                <option value="">اختر التخصص</option>
-                <option value="باطنة">باطنة</option>
-                <option value="عظام">عظام</option>
-                <option value="أسنان">أسنان</option>
-                <option value="جلدية">جلدية</option>
-                <option value="مخ وأعصاب">مخ وأعصاب</option>
-              </select>
-              <select id="adminDoctorRecurrence">
-                <option value="weekly">أسبوعي (كل أسبوع)</option>
-                <option value="biweekly">أسبوع وأسبوع (biweekly)</option>
-                <option value="either_sat_sun">السبت أو الأحد فقط في نفس الأسبوع</option>
-              </select>
-              <input type="text" id="adminDoctorSlots" placeholder="المواعيد (مثال: 16:00, 16:30, 17:00)" />
-              <input type="text" id="adminDoctorNote" placeholder="ملاحظة المواعيد (schedule_note)" />
-            </div>
-
-            <div class="form-group mt-12">
-              <label>أيام العمل</label>
-              <div class="working-days-grid" id="adminDoctorDays">
-                <label class="day-check-pill"><input type="checkbox" value="6" /> السبت</label>
-                <label class="day-check-pill"><input type="checkbox" value="0" /> الأحد</label>
-                <label class="day-check-pill"><input type="checkbox" value="1" /> الإثنين</label>
-                <label class="day-check-pill"><input type="checkbox" value="2" /> الثلاثاء</label>
-                <label class="day-check-pill"><input type="checkbox" value="3" /> الأربعاء</label>
-                <label class="day-check-pill"><input type="checkbox" value="4" /> الخميس</label>
-                <label class="day-check-pill"><input type="checkbox" value="5" /> الجمعة</label>
-              </div>
-            </div>
-
-            <div class="setting-row mt-12">
-              <div>
-                <strong>الطبيب متاح للحجز</strong>
-                <p class="helper-text">تفعيل أو إيقاف ظهور الطبيب للمرضى</p>
-              </div>
-              <label class="switch">
-                <input type="checkbox" id="adminDoctorActive" checked />
-                <span class="slider"></span>
-              </label>
-            </div>
-
-            <div class="admin-form-btns mt-12">
-              <button type="submit" class="btn-primary" id="adminDoctorSubmitBtn">إضافة طبيب</button>
-              <button type="button" class="btn-outline-sm hidden" id="adminDoctorCancelBtn">إلغاء التعديل</button>
-            </div>
-          </form>
-          <div id="adminDoctorsCrudList" class="admin-crud-list"></div>
-        </div>
       </section>
 
       <footer class="site-footer" aria-label="حقوق التطوير">
@@ -1055,7 +1000,7 @@
   <script src="./js/supabaseClient.js" defer></script>
   <script src="./js/data.js" defer></script>
   <script src="./js/onesignal.js?v=prayer-notifications-v1" defer></script>
-  <script src="./js/app.js?v=site-release-v17" defer></script>
+  <script src="./js/app.js?v=site-release-v18" defer></script>
   <script src="./js/pwa.js" defer></script>
 </body>
 
