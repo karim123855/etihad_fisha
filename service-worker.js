@@ -1,12 +1,12 @@
-const CACHE_NAME = "fisha-bana-shell-v16";
+const CACHE_NAME = "fisha-bana-shell-v17";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
-  "./css/styles.css?v=clinics-v1",
+  "./css/styles.css?v=site-release-v17",
   "./js/supabaseClient.js",
   "./js/data.js",
-  "./js/app.js?v=clinics-v5",
+  "./js/app.js?v=site-release-v17",
   "./js/pwa.js",
   "./js/onesignal.js?v=prayer-notifications-v1",
   "./data/emergency-numbers.json",
@@ -73,7 +73,7 @@ self.addEventListener("fetch", (event) => {
         .then(async (response) => {
           if (response.ok && response.type === "basic") {
             const cache = await caches.open(CACHE_NAME);
-            cache.put(request, response.clone()).catch(() => { });
+            cache.put(request, response.clone()).catch(() => {});
           }
           return response;
         })

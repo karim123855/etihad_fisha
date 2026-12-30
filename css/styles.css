@@ -2105,21 +2105,21 @@ body {
   color: var(--text-main);
 }
 
-.admin-publish-controls {
+.admin-action-notification {
   display: flex;
   flex-direction: column;
   gap: 8px;
   margin: 10px 0 12px;
 }
 
-.admin-publish-controls label {
+.admin-action-notification label {
   display: flex;
   align-items: center;
   gap: 8px;
   font-size: 0.84rem;
 }
 
-.admin-publish-controls input[type="checkbox"] {
+.admin-action-notification input[type="checkbox"] {
   width: 18px;
   height: 18px;
   accent-color: var(--sky-dark);
@@ -2373,6 +2373,18 @@ body {
   color: var(--text-main);
 }
 
+#loginModal .login-admin-notice {
+  background: rgba(14, 165, 233, 0.08);
+  border: 1px solid rgba(14, 165, 233, 0.16);
+  color: var(--text-main);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  margin-bottom: 16px;
+}
+
+#loginModal .login-admin-notice svg {
+  color: var(--sky-primary);
+}
+
 #loginModal .close-modal {
   background: var(--sky-light);
   color: var(--sky-dark);
@@ -2398,7 +2410,8 @@ body {
   color: #ffffff;
 }
 
-#loginModal .auth-pane {
+#loginModal .auth-pane,
+#loginModal #loginForm {
   display: flex;
   flex-direction: column;
   gap: 14px;

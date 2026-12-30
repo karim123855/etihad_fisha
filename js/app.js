@@ -1812,7 +1812,6 @@
       currentProfile = null;
       currentUserRole = null;
     }
-
     try {
       updateAuthUI();
     } catch (err) {
@@ -1918,11 +1917,22 @@
         console.warn("fares load error:", faresRes.error.message);
       }
 
-      if (!annRes.error && annRes.data) {
+      const announcement = !annRes.error && Array.isArray(annRes.data)
+        ? annRes.data[0]
+        : null;
+      if (announcement) {
         announcementData = {
-          id: annRes.data.id ?? null,
-          text: annRes.data.text ?? annRes.data.announcement_text ?? "",
-          is_active: Boolean(annRes.data.is_active ?? annRes.data.announcement_active),
+          id: announcement.id ?? null,
+          text: announcement.text ?? announcement.announcement_text ?? "",
+          is_active: Boolean(announcement.is_active ?? announcement.announcement_active),
+        };
+        renderAnnouncement();
+        if (currentUserRole === "admin") renderAdminAnnouncement();
+      } else if (!annRes.error) {
+        announcementData = {
+          id: null,
+          text: "",
+          is_active: currentUserRole === "admin",
         };
         renderAnnouncement();
         if (currentUserRole === "admin") renderAdminAnnouncement();
@@ -1930,12 +1940,13 @@
         console.warn("site_announcements load error:", annRes.error.message);
       }
 
-      if (!ambRes.error && ambRes.data) {
-        const rawAvail = ambRes.data.is_available;
+      const ambulance = !ambRes.error && ambRes.data;
+      if (ambulance) {
+        const rawAvail = ambulance.is_available;
         ambulanceStatus = {
-          id: ambRes.data.id ?? 1,
+          id: ambulance.id ?? 1,
           is_available: rawAvail === true || rawAvail === "true",
-          note: ambRes.data.note || "",
+          note: ambulance.note || "",
         };
         renderAmbulance();
         if (currentUserRole === "admin") renderAdminAmbulance();
@@ -1944,6 +1955,13 @@
           console.warn("ambulance_status load error:", ambRes.error.message);
         } else {
           console.warn("ambulance_status: no row found in table");
+          ambulanceStatus = {
+            id: 1,
+            is_available: true,
+            note: "",
+          };
+          renderAmbulance();
+          if (currentUserRole === "admin") renderAdminAmbulance();
         }
       }
 
@@ -2189,6 +2207,21 @@
     }
   }
 
+  async function getFunctionInvokeErrorMessage(error) {
+    const response = error?.context;
+    if (response instanceof Response) {
+      const body = await response.clone().json().catch(() => null);
+      const detail =
+        typeof body?.error === "string"
+          ? body.error
+          : typeof body?.message === "string"
+            ? body.message
+            : "";
+      if (detail) return `${detail} (HTTP ${response.status})`;
+    }
+    return error?.message || "خطأ غير متوقع";
+  }
+
   async function invokeAdminPush(category, title, message) {
     const sb = getSb();
     if (!sb) return "تعذر الاتصال بـSupabase.";
@@ -2203,14 +2236,7 @@
           target_url: new URL("./", window.location.href).toString(),
         },
       });
-      if (!error) return null;
-
-      const response = error.context;
-      if (response instanceof Response) {
-        const body = await response.clone().json().catch(() => null);
-        if (typeof body?.error === "string") return body.error;
-      }
-      return error.message || "خطأ غير متوقع";
+      return error ? await getFunctionInvokeErrorMessage(error) : null;
     } catch (error) {
       return error instanceof Error ? error.message : "خطأ غير متوقع";
     }
@@ -3077,12 +3103,18 @@
       if (targetType === "all" && !confirm("هل تريد إرسال هذا الإشعار لجميع المشتركين المؤهلين؟")) return;
 
       const sb = getSb();
-      const { data: sessionData } = await sb.auth.getSession();
+      if (!sb) {
+        showToast("تعذر الاتصال بـSupabase.", "error");
+        return;
+      }
       const response = await sb.functions.invoke("send-notification", {
         body: { title, message, category, target_type: targetType, target_url: targetUrl },
       });
       if (response.error) {
-        showToast("تعذر إرسال الإشعار: " + (response.error.message || "خطأ غير متوقع"), "error");
+        showToast(
+          "تعذر إرسال الإشعار: " + await getFunctionInvokeErrorMessage(response.error),
+          "error"
+        );
         return;
       }
       showToast("تم إرسال الإشعار بنجاح إلى OneSignal", "success");

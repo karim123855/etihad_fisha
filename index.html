@@ -27,7 +27,7 @@
   <!-- Lucide Icons (deferred so it doesn't block HTML parsing) -->
   <script src="https://unpkg.com/lucide@latest" defer></script>
 
-  <link rel="stylesheet" href="./css/styles.css?v=clinics-v1" />
+  <link rel="stylesheet" href="./css/styles.css?v=site-release-v17" />
 </head>
 
 <body>
@@ -615,12 +615,13 @@
         <div id="adminTab-fares" class="admin-tab-pane active">
           <form id="adminFareForm" class="glass-card admin-crud-form">
             <h4 id="adminFareFormTitle">إضافة خط / أجرة جديدة</h4>
+          <button type="button" class="seg-btn" data-admintab="notifications">إدارة الإشعارات</button>
             <div class="admin-crud-grid">
               <input type="text" id="adminFareFrom" placeholder="من (مثلاً: فيشا بنا)" required />
               <input type="text" id="adminFareTo" placeholder="إلى (مثلاً: المنصورة)" required />
               <input type="text" id="adminFarePrice" placeholder="السعر (مثلاً: 15 جنيه)" required />
             </div>
-            <div class="admin-publish-controls">
+            <div class="admin-action-notification">
               <label><input type="checkbox" id="adminFarePush" /> إرسال إشعار للمشتركين</label>
             </div>
             <div class="admin-form-btns">
@@ -652,7 +653,7 @@
               </label>
             </div>
 
-            <div class="admin-publish-controls">
+            <div class="admin-action-notification">
               <label><input type="checkbox" id="adminAnnouncementPush" /> إرسال إشعار للمشتركين</label>
             </div>
 
@@ -683,7 +684,7 @@
               <input type="text" id="adminAmbulanceNote" placeholder="مثلاً: في مشوار بالمنصورة أو رقم تليفون بديل" />
             </div>
 
-            <div class="admin-publish-controls">
+            <div class="admin-action-notification">
               <label><input type="checkbox" id="adminAmbulancePush" /> إرسال إشعار للمشتركين</label>
             </div>
 
@@ -716,7 +717,7 @@
               </select>
               <input type="tel" id="adminBloodPhone" placeholder="رقم التليفون" required />
             </div>
-            <div class="admin-publish-controls">
+            <div class="admin-action-notification">
               <label><input type="checkbox" id="adminBloodPush" /> إرسال إشعار للمشتركين</label>
             </div>
             <div class="admin-form-btns">
@@ -756,7 +757,7 @@
                 <span class="slider"></span>
               </label>
             </div>
-            <div class="admin-publish-controls">
+            <div class="admin-action-notification">
               <label><input type="checkbox" id="adminPharmacyPush" /> إرسال إشعار للمشتركين</label>
             </div>
             <div class="admin-form-btns mt-12">
@@ -777,7 +778,7 @@
               <input type="tel" id="adminWorkerPhone" placeholder="رقم التليفون" required />
               <input type="text" id="adminWorkerNotes" placeholder="ملاحظات (اختياري)" />
             </div>
-            <div class="admin-publish-controls">
+            <div class="admin-action-notification">
               <label><input type="checkbox" id="adminWorkerPush" /> إرسال إشعار للمشتركين</label>
             </div>
             <div class="admin-form-btns">
@@ -894,6 +895,51 @@
       </footer>
     </main>
 
+        <!-- Admin Tab: Push Notifications -->
+        <div id="adminTab-notifications" class="admin-tab-pane hidden">
+          <div class="glass-card admin-crud-form">
+            <h4>إرسال إشعار يدوي</h4>
+            <div class="admin-crud-grid">
+              <input type="text" id="adminPushTitle" maxlength="100" placeholder="عنوان الإشعار" required />
+              <select id="adminPushCategory">
+                <option value="announcements">الإعلانات العامة</option>
+                <option value="village_news">أخبار القرية</option>
+                <option value="services">الخدمات والتحديثات</option>
+                <option value="emergency">الطوارئ والتنبيهات العاجلة</option>
+                <option value="community">أنشطة المجتمع</option>
+                <option value="prayers">مواقيت الصلاة والأذكار</option>
+              </select>
+              <select id="adminPushAudience">
+                <option value="all">جميع المشتركين المؤهلين</option>
+                <option value="announcements">مشتركو الإعلانات</option>
+                <option value="village_news">مشتركو أخبار القرية</option>
+                <option value="services">مشتركو الخدمات</option>
+                <option value="emergency">مشتركو الطوارئ</option>
+                <option value="community">مشتركو أنشطة المجتمع</option>
+                <option value="prayers">مشتركو الصلاة والأذكار</option>
+              </select>
+              <input type="text" id="adminPushUrl" placeholder="رابط الوجهة (اختياري)" />
+            </div>
+            <div class="form-group mt-12">
+              <label for="adminPushMessage">نص الإشعار</label>
+              <textarea id="adminPushMessage" rows="3" maxlength="1000" required></textarea>
+            </div>
+            <button type="button" class="btn-primary full-width mt-12" id="adminPushSendBtn">
+              إرسال الإشعار
+            </button>
+          </div>
+
+          <div class="glass-card admin-crud-form">
+            <h4>إعدادات الفئات والإشعارات التلقائية</h4>
+            <div id="notificationSettingsList"></div>
+          </div>
+
+          <div class="glass-card admin-crud-form">
+            <h4>أحدث حملات الإشعارات</h4>
+            <div id="notificationCampaignHistory" class="admin-crud-list"></div>
+          </div>
+        </div>
+
     <!-- Floating Glass Bottom Navigation -->
     <nav class="bottom-nav glass-surface" aria-label="التنقل الرئيسي">
       <button class="nav-item active" data-tab="home">
@@ -1009,7 +1055,7 @@
   <script src="./js/supabaseClient.js" defer></script>
   <script src="./js/data.js" defer></script>
   <script src="./js/onesignal.js?v=prayer-notifications-v1" defer></script>
-  <script src="./js/app.js?v=clinics-v5" defer></script>
+  <script src="./js/app.js?v=site-release-v17" defer></script>
   <script src="./js/pwa.js" defer></script>
 </body>
 
