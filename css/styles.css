@@ -2483,7 +2483,7 @@ body {
   border-top-color: rgba(14, 165, 233, 0.14);
 }
 
-.biometric-soon-btn {
+.biometric-login-btn {
   width: 100%;
   min-height: 44px;
   display: flex;
@@ -2498,18 +2498,18 @@ body {
   font-family: inherit;
   font-size: 0.84rem;
   font-weight: 700;
-  cursor: not-allowed;
+  cursor: pointer;
   opacity: 0.88;
 }
 
-#loginModal .biometric-soon-btn {
+#loginModal .biometric-login-btn {
   border: 1px solid rgba(14, 165, 233, 0.24);
   background: rgba(255, 255, 255, 0.72);
   color: var(--text-muted);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
 }
 
-.biometric-soon-btn svg {
+.biometric-login-btn svg {
   width: 17px;
   height: 17px;
   color: var(--sky-primary);

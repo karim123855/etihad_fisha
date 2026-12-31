@@ -557,10 +557,10 @@
             <button class="btn-soft-sky" id="accountLoginBtn">دخول / حساب جديد</button>
             <button class="btn-outline-sm hidden" id="accountLogoutBtn">خروج</button>
           </div>
-          <div class="biometric-placeholder-row">
-            <button type="button" class="biometric-soon-btn" id="biometricAuthBtn" disabled aria-disabled="true">
+          <div class="biometric-placeholder-row" id="biometricAuthRow">
+            <button type="button" class="biometric-login-btn" id="biometricAuthBtn">
               <i data-lucide="fingerprint"></i>
-              <span>الدخول بالبصمة (قريباً)</span>
+              <span>الدخول بالبصمة</span>
             </button>
           </div>
         </div>
@@ -950,33 +950,41 @@
       <form id="loginForm" class="stack-form auth-pane active">
         <div class="form-group">
           <label for="loginEmail">البريد الإلكتروني</label>
-          <input type="email" id="loginEmail" placeholder="example@gmail.com" required autocomplete="email" dir="ltr" />
+          <input type="email" id="loginEmail" name="email" placeholder="example@gmail.com" required
+            autocomplete="username" dir="ltr" />
         </div>
         <div class="form-group">
           <label for="loginPassword">كلمة السر</label>
-          <input type="password" id="loginPassword" placeholder="••••••••" required autocomplete="current-password" />
+          <input type="password" id="loginPassword" name="password" placeholder="••••••••" required
+            autocomplete="current-password" />
         </div>
         <p class="form-error hidden" id="loginError"></p>
         <button type="submit" class="btn-primary full-width" id="loginSubmitBtn">
           <i data-lucide="log-in"></i> دخول
         </button>
+        <p class="helper-text">يمكنك حفظ بيانات الدخول في المتصفح للدخول السريع بالبصمة في المرات القادمة.</p>
       </form>
 
       <!-- Signup Form -->
       <form id="signupForm" class="stack-form auth-pane hidden">
         <div class="form-group">
           <label for="signupName">الاسم الكامل</label>
-          <input type="text" id="signupName" placeholder="اكتب اسمك الكامل" required autocomplete="name" />
+          <input type="text" id="signupName" name="full_name" placeholder="اكتب اسمك الكامل" required
+            autocomplete="name" />
+        </div>
+        <div class="form-group">
+          <label for="signupPhone">رقم التليفون</label>
+          <input type="tel" id="signupPhone" name="phone" placeholder="رقم التليفون" required autocomplete="tel" />
         </div>
         <div class="form-group">
           <label for="signupEmail">البريد الإلكتروني</label>
-          <input type="email" id="signupEmail" placeholder="example@gmail.com" required autocomplete="email"
-            dir="ltr" />
+          <input type="email" id="signupEmail" name="email" placeholder="example@gmail.com" required
+            autocomplete="email" dir="ltr" />
         </div>
         <div class="form-group">
           <label for="signupPassword">كلمة السر</label>
-          <input type="password" id="signupPassword" placeholder="6 أحرف على الأقل" minlength="6" required
-            autocomplete="new-password" />
+          <input type="password" id="signupPassword" name="password" placeholder="6 أحرف على الأقل" minlength="6"
+            required autocomplete="new-password" />
         </div>
         <p class="form-error hidden" id="signupError"></p>
         <button type="submit" class="btn-primary full-width" id="signupSubmitBtn">
@@ -985,9 +993,9 @@
       </form>
 
       <div class="biometric-placeholder-row auth-modal-bio">
-        <button type="button" class="biometric-soon-btn" disabled aria-disabled="true">
+        <button type="button" class="biometric-login-btn" id="biometricLoginBtn">
           <i data-lucide="fingerprint"></i>
-          <span>الدخول بالبصمة (قريباً)</span>
+          <span>الدخول بالبصمة</span>
         </button>
       </div>
     </div>

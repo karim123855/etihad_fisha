@@ -1672,6 +1672,8 @@
     const roleBadge = document.getElementById("accountRoleBadge");
     const loginBtn = document.getElementById("accountLoginBtn");
     const logoutBtn = document.getElementById("accountLogoutBtn");
+    const biometricAuthRow = document.getElementById("biometricAuthRow");
+    if (biometricAuthRow) biometricAuthRow.classList.toggle("hidden", isLoggedIn);
 
     if (authBtn) {
       authBtn.classList.toggle("logged-in", isLoggedIn);
@@ -1749,14 +1751,6 @@
     else if (digits.startsWith("1") && digits.length === 10) digits = "20" + digits;
     return /^201[0125]\d{8}$/.test(digits) ? digits : "";
   }
-
-  // Future WebAuthn / Passkeys integration hook
-  window.FishaBiometricAuth = {
-    isSupported: () =>
-      Boolean(window.PublicKeyCredential && navigator.credentials && typeof navigator.credentials.get === "function"),
-    registerPasskey: async () => ({ ok: false, reason: "COMING_SOON" }),
-    authenticateWithPasskey: async () => ({ ok: false, reason: "COMING_SOON" }),
-  };
 
   async function applySession(session) {
     const sessionKey = session?.user?.id || "anon";
@@ -2014,11 +2008,74 @@
 
   function initAuth() {
     const sb = getSb();
+    const loginForm = document.getElementById("loginForm");
+    const loginEmail = document.getElementById("loginEmail");
+    const loginPassword = document.getElementById("loginPassword");
+    const biometricButtons = [
+      document.getElementById("biometricLoginBtn"),
+      document.getElementById("biometricAuthBtn"),
+    ];
+
+    async function saveBrowserCredential(email, password) {
+      if (typeof window.PasswordCredential !== "function" || !navigator.credentials?.store) return;
+
+      try {
+        await navigator.credentials.store(new window.PasswordCredential({ id: email, password }));
+      } catch (error) {
+        console.warn("Could not store browser login credential:", error);
+      }
+    }
 
     document.querySelectorAll("#authTabs .seg-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         switchAuthTab(btn.dataset.authtab || "login");
       });
+    });
+
+    async function signInWithBrowserCredential(event) {
+      const button = event.currentTarget;
+      openLoginModal("login");
+
+      if (typeof window.PasswordCredential !== "function" || !navigator.credentials?.get) {
+        loginEmail.focus();
+        showToast("اختر بيانات الدخول المحفوظة من المتصفح أو مدير كلمات المرور", "info");
+        return;
+      }
+
+      button.disabled = true;
+      try {
+        const credential = await navigator.credentials.get({
+          password: true,
+          mediation: "required",
+        });
+
+        if (!credential || credential.type !== "password") {
+          loginEmail.focus();
+          showToast("لم يتم اختيار بيانات دخول محفوظة", "info");
+          return;
+        }
+
+        loginEmail.value = credential.id;
+        loginPassword.value = credential.password;
+        loginForm.requestSubmit();
+      } catch (error) {
+        if (error?.name === "AbortError") return;
+
+        if (error?.name === "NotAllowedError" || error?.name === "NotSupportedError") {
+          loginEmail.focus();
+          showToast("استخدم اقتراحات الملء التلقائي من المتصفح للدخول بالبصمة", "info");
+          return;
+        }
+
+        console.error("Could not retrieve browser login credential:", error);
+        showToast("تعذر فتح بيانات الدخول المحفوظة من المتصفح", "error");
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    biometricButtons.forEach((button) => {
+      button.addEventListener("click", signInWithBrowserCredential);
     });
 
     document.getElementById("authBtn").addEventListener("click", () => {
@@ -2034,7 +2091,7 @@
     document.getElementById("headerLogoutBtn").addEventListener("click", handleLogout);
     document.getElementById("adminLogoutBtn").addEventListener("click", handleLogout);
 
-    document.getElementById("loginForm").addEventListener("submit", async (e) => {
+    loginForm.addEventListener("submit", async (e) => {
       e.preventDefault();
       if (!sb) {
         showToast("تعذر الاتصال بـ Supabase", "error");
@@ -2063,6 +2120,7 @@
           return;
         }
 
+        void saveBrowserCredential(email, password);
         lastAppliedSessionKey = undefined;
         await applySession(data.session);
         document.getElementById("loginModal").classList.add("hidden");
@@ -2088,6 +2146,7 @@
       }
 
       const fullName = document.getElementById("signupName").value.trim();
+      const phone = document.getElementById("signupPhone").value.trim();
       const email = document.getElementById("signupEmail").value.trim();
       const password = document.getElementById("signupPassword").value;
       const errEl = document.getElementById("signupError");
@@ -2119,6 +2178,7 @@
           options: {
             data: {
               full_name: fullName,
+              phone,
             },
           },
         });
@@ -2133,10 +2193,12 @@
         }
 
         if (data?.user?.id) {
+          void saveBrowserCredential(email, password);
           const { error: profileErr } = await sb.from("profiles").upsert(
             {
               id: data.user.id,
               full_name: fullName,
+              phone,
               role: "user",
             },
             { onConflict: "id" }
