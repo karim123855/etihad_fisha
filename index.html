@@ -27,7 +27,7 @@
   <!-- Lucide Icons (deferred so it doesn't block HTML parsing) -->
   <script src="https://unpkg.com/lucide@latest" defer></script>
 
-  <link rel="stylesheet" href="./css/styles.css?v=site-release-v18" />
+  <link rel="stylesheet" href="./css/styles.css?v=site-release-v19" />
 </head>
 
 <body>
@@ -557,10 +557,10 @@
             <button class="btn-soft-sky" id="accountLoginBtn">دخول / حساب جديد</button>
             <button class="btn-outline-sm hidden" id="accountLogoutBtn">خروج</button>
           </div>
-          <div class="biometric-placeholder-row" id="biometricAuthRow">
+          <div class="biometric-placeholder-row">
             <button type="button" class="biometric-login-btn" id="biometricAuthBtn">
               <i data-lucide="fingerprint"></i>
-              <span>الدخول بالبصمة</span>
+              <span id="biometricAuthLabel">الدخول بالبصمة</span>
             </button>
           </div>
         </div>
@@ -962,7 +962,7 @@
         <button type="submit" class="btn-primary full-width" id="loginSubmitBtn">
           <i data-lucide="log-in"></i> دخول
         </button>
-        <p class="helper-text">يمكنك حفظ بيانات الدخول في المتصفح للدخول السريع بالبصمة في المرات القادمة.</p>
+        <p class="helper-text">سجّل الدخول أولاً، ثم فعّل مفتاح المرور من بطاقة حسابك للدخول بالبصمة لاحقاً.</p>
       </form>
 
       <!-- Signup Form -->
@@ -1004,11 +1004,13 @@
   <!-- Toast Container -->
   <div id="toastContainer" class="toast-container" aria-live="polite"></div>
 
+  <script src="https://cdn.jsdelivr.net/npm/@simplewebauthn/browser@13.2.2/dist/bundle/index.umd.min.js"
+    defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
   <script src="./js/supabaseClient.js" defer></script>
   <script src="./js/data.js" defer></script>
   <script src="./js/onesignal.js?v=prayer-notifications-v1" defer></script>
-  <script src="./js/app.js?v=site-release-v18" defer></script>
+  <script src="./js/app.js?v=site-release-v19" defer></script>
   <script src="./js/pwa.js" defer></script>
 </body>
 

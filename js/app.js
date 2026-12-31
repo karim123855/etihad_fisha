@@ -1672,8 +1672,10 @@
     const roleBadge = document.getElementById("accountRoleBadge");
     const loginBtn = document.getElementById("accountLoginBtn");
     const logoutBtn = document.getElementById("accountLogoutBtn");
-    const biometricAuthRow = document.getElementById("biometricAuthRow");
-    if (biometricAuthRow) biometricAuthRow.classList.toggle("hidden", isLoggedIn);
+    const biometricAuthLabel = document.getElementById("biometricAuthLabel");
+    if (biometricAuthLabel) {
+      biometricAuthLabel.textContent = isLoggedIn ? "إضافة مفتاح مرور" : "الدخول بالبصمة";
+    }
 
     if (authBtn) {
       authBtn.classList.toggle("logged-in", isLoggedIn);
@@ -2009,22 +2011,8 @@
   function initAuth() {
     const sb = getSb();
     const loginForm = document.getElementById("loginForm");
-    const loginEmail = document.getElementById("loginEmail");
-    const loginPassword = document.getElementById("loginPassword");
-    const biometricButtons = [
-      document.getElementById("biometricLoginBtn"),
-      document.getElementById("biometricAuthBtn"),
-    ];
-
-    async function saveBrowserCredential(email, password) {
-      if (typeof window.PasswordCredential !== "function" || !navigator.credentials?.store) return;
-
-      try {
-        await navigator.credentials.store(new window.PasswordCredential({ id: email, password }));
-      } catch (error) {
-        console.warn("Could not store browser login credential:", error);
-      }
-    }
+    const biometricLoginBtn = document.getElementById("biometricLoginBtn");
+    const biometricAuthBtn = document.getElementById("biometricAuthBtn");
 
     document.querySelectorAll("#authTabs .seg-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -2032,50 +2020,107 @@
       });
     });
 
-    async function signInWithBrowserCredential(event) {
-      const button = event.currentTarget;
-      openLoginModal("login");
+    async function invokePasskeyAction(action, values = {}) {
+      if (!sb) throw new Error("تعذر الاتصال بـ Supabase");
+      const { data, error } = await sb.functions.invoke("passkeys", {
+        body: { action, ...values },
+      });
+      if (error) throw new Error(await getFunctionInvokeErrorMessage(error));
+      if (!data?.ok) throw new Error(data?.error || "PASSKEY_OPERATION_FAILED");
+      return data;
+    }
 
-      if (typeof window.PasswordCredential !== "function" || !navigator.credentials?.get) {
-        loginEmail.focus();
-        showToast("اختر بيانات الدخول المحفوظة من المتصفح أو مدير كلمات المرور", "info");
+    function showPasskeyError(error, operation) {
+      console.error(`Passkey ${operation} failed:`, error);
+      const message = error instanceof Error ? error.message : "";
+      if (error?.name === "NotAllowedError" || error?.name === "AbortError") {
+        showToast(
+          operation === "login"
+            ? "لم يتم اختيار مفتاح مرور. سجّل الدخول بكلمة المرور ثم فعّل مفتاح المرور من حسابك."
+            : "تم إلغاء تفعيل مفتاح المرور.",
+          "info"
+        );
+      } else if (error?.name === "InvalidStateError" || message.includes("PASSKEY_ALREADY_REGISTERED")) {
+        showToast("مفتاح المرور مسجل بالفعل على هذا الجهاز.", "info");
+      } else if (message.includes("PASSKEY_NOT_FOUND")) {
+        showToast("لا يوجد مفتاح مرور مسجل. سجّل الدخول بكلمة المرور ثم أضف مفتاح مرور من حسابك.", "error");
+      } else if (message.includes("ORIGIN_NOT_ALLOWED")) {
+        showToast("مفتاح المرور غير مفعّل لهذا النطاق.", "error");
+      } else {
+        showToast(message || "تعذر إكمال عملية مفتاح المرور. حاول مرة أخرى.", "error");
+      }
+    }
+
+    async function registerPasskey(button) {
+      if (!sb) {
+        showToast("تعذر الاتصال بـ Supabase", "error");
         return;
       }
-
       button.disabled = true;
       try {
-        const credential = await navigator.credentials.get({
-          password: true,
-          mediation: "required",
+        const browser = window.SimpleWebAuthnBrowser;
+        if (!browser?.startRegistration) throw new Error("هذا المتصفح لا يدعم مفاتيح المرور.");
+        const options = await invokePasskeyAction("registration-options");
+        const credential = await browser.startRegistration({ optionsJSON: options.options });
+        await invokePasskeyAction("registration-verify", {
+          challenge: options.challenge,
+          credential,
         });
-
-        if (!credential || credential.type !== "password") {
-          loginEmail.focus();
-          showToast("لم يتم اختيار بيانات دخول محفوظة", "info");
-          return;
-        }
-
-        loginEmail.value = credential.id;
-        loginPassword.value = credential.password;
-        loginForm.requestSubmit();
+        showToast("تم تفعيل الدخول بالبصمة على هذا الجهاز.", "success");
       } catch (error) {
-        if (error?.name === "AbortError") return;
-
-        if (error?.name === "NotAllowedError" || error?.name === "NotSupportedError") {
-          loginEmail.focus();
-          showToast("استخدم اقتراحات الملء التلقائي من المتصفح للدخول بالبصمة", "info");
-          return;
-        }
-
-        console.error("Could not retrieve browser login credential:", error);
-        showToast("تعذر فتح بيانات الدخول المحفوظة من المتصفح", "error");
+        showPasskeyError(error, "registration");
       } finally {
         button.disabled = false;
       }
     }
 
-    biometricButtons.forEach((button) => {
-      button.addEventListener("click", signInWithBrowserCredential);
+    async function signInWithPasskey(button) {
+      openLoginModal("login");
+      if (!sb) {
+        showToast("تعذر الاتصال بـ Supabase", "error");
+        return;
+      }
+
+      button.disabled = true;
+      try {
+        const browser = window.SimpleWebAuthnBrowser;
+        if (!browser?.startAuthentication) throw new Error("هذا المتصفح لا يدعم مفاتيح المرور.");
+        const options = await invokePasskeyAction("authentication-options");
+        const credential = await browser.startAuthentication({ optionsJSON: options.options });
+        const result = await invokePasskeyAction("authentication-verify", {
+          challenge: options.challenge,
+          credential,
+        });
+        const { data, error } = await sb.auth.verifyOtp({
+          token_hash: result.token_hash,
+          type: "magiclink",
+        });
+        if (error) throw error;
+        if (!data.session) throw new Error("تعذر إنشاء جلسة Supabase.");
+
+        lastAppliedSessionKey = undefined;
+        await applySession(data.session);
+        document.getElementById("loginModal").classList.add("hidden");
+        showToast(
+          currentUserRole === "admin" ? "مرحبًا بك أيها المشرف" : "تم تسجيل الدخول بالبصمة بنجاح",
+          "success"
+        );
+      } catch (error) {
+        showPasskeyError(error, "login");
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    biometricLoginBtn.addEventListener("click", () => {
+      void signInWithPasskey(biometricLoginBtn);
+    });
+    biometricAuthBtn.addEventListener("click", () => {
+      if (currentUser) {
+        void registerPasskey(biometricAuthBtn);
+      } else {
+        void signInWithPasskey(biometricAuthBtn);
+      }
     });
 
     document.getElementById("authBtn").addEventListener("click", () => {
@@ -2120,7 +2165,6 @@
           return;
         }
 
-        void saveBrowserCredential(email, password);
         lastAppliedSessionKey = undefined;
         await applySession(data.session);
         document.getElementById("loginModal").classList.add("hidden");
@@ -2193,7 +2237,6 @@
         }
 
         if (data?.user?.id) {
-          void saveBrowserCredential(email, password);
           const { error: profileErr } = await sb.from("profiles").upsert(
             {
               id: data.user.id,
